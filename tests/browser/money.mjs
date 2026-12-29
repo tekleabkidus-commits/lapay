@@ -60,6 +60,11 @@ await run(async ({ signIn, player, shot, fits }) => {
   // The player opens a withdrawal and closes the page: the site gives the money back.
   await p.pay('200', 'WITHDRAWAL');
   await p.getByText('Amount from Habesha Bet').waitFor();
+  await p.getByRole('button', { name: 'All banks' }).click();
+  const logos = p.locator('.bank img');
+  await p.waitForFunction(() => [...document.querySelectorAll('.bank img')].every((i) => i.complete && i.naturalWidth > 0));
+  same('every bank shows its logo', `${await logos.count()} of ${await p.locator('.bank').count()}`, '15 of 15');
+  await fits(p, 'checkout-all-banks');
   await p.getByRole('button', { name: 'Go back to Habesha Bet' }).click();
   await p.getByRole('heading', { name: 'Withdrawal cancelled' }).waitFor();
   await fits(p, 'checkout-withdrawal-closed');

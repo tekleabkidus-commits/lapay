@@ -174,11 +174,10 @@ function Problem({ e }: { e: ApiError }) {
 
 // ----- the first page -----------------------------------------------------------------------------------------------------
 
-/** Letters in a colour until the real logos of the banks are here. */
-const MARK: Record<string, [string, string]> = {
-  TELEBIRR: ['Tb', '#1f6fc4'], CBE: ['CB', '#7a2f83'], MPESA: ['MP', '#2b7a39'], CBE_BIRR: ['Br', '#8a4080'], AWASH: ['Aw', '#a84b0a'], DASHEN: ['Da', '#1c4e9c'], ABYSSINIA: ['Ab', '#7d5600'], COOPBANK: ['Co', '#12697a'], HIBRET: ['Hi', '#a3302c'], WEGAGEN: ['We', '#a04014'], NIB: ['Ni', '#6a4a2a'], ZEMEN: ['Ze', '#b3202c'], BUNNA: ['Bu', '#5b3a24'], OROMIA: ['Or', '#27683f'], ABAY: ['Ay', '#205f9e'],
-};
-const Mark = ({ m }: { m: Json }) => { const [l, c] = MARK[m.code] ?? [String(m.name).slice(0, 2), '#4b5a53']; return <span className="mk" style={{ background: c }} aria-hidden>{l}</span>; };
+/** The logo of each bank, named after its code. Where they come from: banks/README.md. A bank without one gets two letters. */
+const LOGOS = import.meta.glob<string>('./banks/*.{webp,svg}', { eager: true, query: '?url', import: 'default' });
+const LOGO = Object.fromEntries(Object.entries(LOGOS).map(([path, url]) => [path.split('/').pop()!.split('.')[0], url]));
+const Mark = ({ m }: { m: Json }) => LOGO[m.code] ? <img className="mk" src={LOGO[m.code]} alt="" width="38" height="38" /> : <span className="mk" aria-hidden>{String(m.name).slice(0, 2)}</span>;
 
 function Banks({ list, value, onChange }: { list: Json[]; value: Json | null; onChange: (m: Json) => void }) {
   const [all, setAll] = useState(list.length <= 6);
