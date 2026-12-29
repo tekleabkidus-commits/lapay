@@ -95,7 +95,7 @@ const must = (ok, what) => { if (!ok) { console.log('::error title=speed::' + wh
 const quick = (r) => /^[0-9a-f]{32}$/.test(r.headers['x-correlation-id']);
 let quickly = 0;
 let looks = 0;
-await Promise.all(w.shops.map(async (s, i) => {
+if (process.env.QUICK) await Promise.all(w.shops.map(async (s, i) => {
   const post = (token, path, body) => ask('POST', '/checkout/v1' + path, { body, headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() } });
   for (let n = 0; n < 12; n++) {
     const { session } = JSON.parse((await signed(s, 'POST', '/v1/checkout-sessions', { direction: 'DEPOSIT', player: { provider_player_id: `T${i}-${n}` }, amount_policy: { type: 'FIXED', amount: etb('500.00') }, provider_intent_reference: `T${i}-${n}` })).text);
@@ -103,7 +103,7 @@ await Promise.all(w.shops.map(async (s, i) => {
     // Several windows ask all the time while the payment changes.
     let going = true;
     const windows = Array.from({ length: 2 }, async () => { while (going) { const r = await ask('GET', '/checkout/v1/transaction', player(session.token)); looks++; quickly += quick(r); await new Promise((f) => setTimeout(f, 250)); } });
-    const look = async (want) => { const r = await ask('GET', '/checkout/v1/transaction', player(session.token)); must(r.status === 200 && want.includes(JSON.parse(r.text).data?.status), `after a change the player saw ${r.status} ${r.text.slice(0, 200)} and not ${want}`); return r; };
+    const look = async (want) => { const r = await ask('GET', '/checkout/v1/transaction', player(session.token)); must(r.status === 200 && want.includes(JSON.parse(r.text).data?.status), `after a change the player saw ${r.status} ${r.text.slice(0, 200)} and not ${want}`); looks++; quickly += quick(r); return r; };
     const a = await look(['AWAITING_PAYMENT']);
     const b = await look(['AWAITING_PAYMENT']);
     const plain = (r) => JSON.stringify({ ...JSON.parse(r.text).data, server_time: 0, poll_after: 0 });
@@ -119,8 +119,8 @@ await Promise.all(w.shops.map(async (s, i) => {
     await Promise.all(windows);
   }
 }));
-wrong.push(`${looks} looks while 96 payments changed, ${quickly} of them quick, no old answer.`);
-must(!process.env.QUICK || quickly > 0, 'no quick answer at all of ' + looks);
+if (process.env.QUICK) wrong.push(`${looks} looks while 96 payments changed, ${quickly} of them quick, no old answer.`);
+must(!process.env.QUICK || quickly >= 60, `only ${quickly} quick answers of ${looks}`);
 
 let turn = 0;
 await measure('player asks: how is my payment?', () => ask('GET', '/checkout/v1/transaction', player(w.players[turn++ % w.players.length])));

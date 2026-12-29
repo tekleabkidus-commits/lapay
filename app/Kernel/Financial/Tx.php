@@ -26,9 +26,8 @@ final class Tx
         }
         try {
             $result = DB::transaction(static function () use ($fn): mixed {
-                DB::statement("SET LOCAL lock_timeout = '3s'");
-                DB::statement("SET LOCAL statement_timeout = '10s'");
-                DB::statement("SET LOCAL idle_in_transaction_session_timeout = '15s'");
+                // One trip to the database for all three, for this transaction only.
+                DB::select("SELECT set_config('lock_timeout', '3s', true), set_config('statement_timeout', '10s', true), set_config('idle_in_transaction_session_timeout', '15s', true)");
 
                 return $fn();
             }, 4);

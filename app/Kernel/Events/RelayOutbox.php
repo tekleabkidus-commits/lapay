@@ -13,6 +13,8 @@ final class RelayOutbox implements ShouldQueue
 {
     use Queueable;
 
+    private const BATCH = 50;
+
     public int $tries = 1;
 
     public int $timeout = 60;
@@ -23,23 +25,30 @@ final class RelayOutbox implements ShouldQueue
             $rows = DB::select(<<<'SQL'
                 UPDATE outbox_messages SET available_at = now() + interval '60 seconds', attempt_count = attempt_count + 1
                 WHERE id IN (SELECT id FROM outbox_messages WHERE status IN ('PENDING','FAILED') AND available_at <= now()
-                             ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED)
+                             ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED)
                 RETURNING *
-                SQL);
+                SQL, [self::BATCH]);
             if ($rows === []) {
                 return;
             }
             usort($rows, static fn (object $a, object $b): int => $a->id <=> $b->id);
+            $done = [];
             foreach ($rows as $row) {
                 try {
                     foreach ($map->handlersFor($row->event_type) as [$handler, $queue]) {
                         HandleEvent::dispatch($handler, (int) $row->id, $row->tenant_id === null ? null : (int) $row->tenant_id)->onQueue($queue);
                     }
-                    DB::table('outbox_messages')->where('id', $row->id)->update(['status' => 'PUBLISHED', 'published_at' => DB::raw('now()')]);
+                    $done[] = $row->id;
                 } catch (\Throwable $e) {
                     report($e);
                     DB::table('outbox_messages')->where('id', $row->id)->update(['status' => $row->attempt_count >= 10 ? 'DEAD' : 'FAILED']);
                 }
+            }
+            if ($done !== []) {
+                DB::table('outbox_messages')->whereIn('id', $done)->update(['status' => 'PUBLISHED', 'published_at' => DB::raw('now()')]);
+            }
+            if (count($rows) < self::BATCH) {
+                return; // Whatever is written from now on wakes a relay of its own.
             }
         }
     }

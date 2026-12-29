@@ -28,6 +28,16 @@ final class Messages
         'payment_search' => ['A player says an old payment was sent', true, true],
     ];
 
+    /** The only events that tell somebody something. Every event of agent() and staff() below must be here. */
+    public const EVENTS = [
+        'deposit.payment_submitted', 'deposit.sla_missed', 'withdrawal.assigned', 'withdrawal.redirected', 'withdrawal.sla_missed', 'withdrawal.cancelled',
+        'withdrawal.frozen_for_review', 'withdrawal.confirmed', 'agent.float_changed', 'funding_request.executed', 'funding_request.rejected',
+        'payment_account.changed', 'agent.status_changed', 'payment_search.opened', 'approval.requested', 'funding_request.submitted',
+        'funding_request.sla_missed', 'withdrawal.exception_review_entered', 'deposit.provider_reversal_reported', 'manual_deposit.provider_reversal_reported',
+        'payment_search.agent_says_no', 'fraud.signal_raised', 'deposit.no_agent_available', 'webhook.endpoint_disabled', 'ops.alert_raised',
+        'emergency.changed',
+    ];
+
     /** type => [label, permission a staff member needs to receive it, severity] */
     public const STAFF = [
         'approval_needed' => ['Something needs a second person', null, 'ACTION'],

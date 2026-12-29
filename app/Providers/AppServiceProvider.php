@@ -16,6 +16,7 @@ use App\Modules\Core\RouteWithdrawal;
 use App\Modules\Core\RunProviderOperation;
 use App\Modules\Files\Scanner;
 use App\Modules\Fraud\Watch;
+use App\Modules\Notify\Messages;
 use App\Modules\Notify\Notifier;
 use App\Modules\Ops\SendAlert;
 use App\Modules\Providers\AdapterRegistry;
@@ -50,7 +51,7 @@ final class AppServiceProvider extends ServiceProvider
             $map->on('ops.alert_raised', SendAlert::class, 'notifications');
             $screens = ['deposit.*', 'withdrawal.*', 'manual_deposit.*', 'agent.*', 'payment_account.*', 'pending_reversal.*', 'funding_request.*', 'tenant.*', 'emergency.*', 'fraud.*', 'approval.*', 'ops.alert_raised', 'webhook.endpoint_disabled', 'ranking.published', 'payment_search.*'];
             $map->on($screens, Realtime::class);
-            $map->on($screens, Notifier::class, 'notifications');
+            $map->on(Messages::EVENTS, Notifier::class, 'notifications');
 
             return $map;
         });

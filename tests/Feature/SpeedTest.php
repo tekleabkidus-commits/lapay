@@ -3,11 +3,15 @@
 declare(strict_types=1);
 
 use App\Http\Checkout\QuickStatus;
+use App\Kernel\Events\EventMap;
 use App\Kernel\Money\Money;
 use App\Kernel\Tenancy\T;
 use App\Modules\Checkout\StatusMemory;
 use App\Modules\Deposits\Deposits;
 use App\Modules\Limits\Limits;
+use App\Modules\Notify\Messages;
+use App\Modules\Notify\Notifier;
+use App\Modules\Realtime\Realtime;
 use App\Modules\Tenancy\Methods;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -143,4 +147,14 @@ it('still stops one player who asks far too often', function (): void {
     }
     $r = Http::player($w, $t, 'GET', '/transaction')->assertStatus(429);
     expect((int) $r->headers->get('Retry-After'))->toBeGreaterThan(0)->toBeLessThanOrEqual(60);
+});
+
+it('tells the people about every event that has a message for them', function (): void {
+    // Only these events reach the notifications, so a forgotten one would be silent.
+    preg_match_all("/^            ((?:'[a-z_]+\\.[a-z_]+'(?:, )?)+) =>/m", (string) file_get_contents(app_path('Modules/Notify/Messages.php')), $arms);
+    preg_match_all("/'([^']+)'/", implode(' ', $arms[1]), $names);
+    expect(array_values(array_unique($names[1])))->toEqualCanonicalizing(Messages::EVENTS)->and(Messages::EVENTS)->toContain('deposit.payment_submitted', 'withdrawal.assigned');
+    foreach (['deposit.assigned', 'deposit.confirmed', 'deposit.provider_credit_pending'] as $quiet) {
+        expect(array_column(app(EventMap::class)->handlersFor($quiet), 0))->toContain(Realtime::class)->not->toContain(Notifier::class);
+    }
 });

@@ -141,18 +141,27 @@ final class DemoWorld
         }
         $owner = Ctx::as($id, static fn (): int => (int) T::q('tenant_users')->orderBy('id')->value('id'), Actor::system());
 
-        return Ctx::as($id, function () use ($slug, $id, $agents): array {
-            for ($i = T::q('agents')->count(); $i < $agents; $i++) {
-                $a = $this->agent($slug, "Load Agent $i", "load$i", null, ['TELEBIRR' => '09'.str_pad((string) (70000000 + $i), 8, '0', STR_PAD_LEFT)]);
-                app(LedgerCommands::class)->change('ADMIN_TOPUP', $a, Money::db('9000000.00'), 'load:start:'.$a, 'First balance');
-            }
-            $key = self::key();
-            $cookie = static fn (Realm $r, int $user): string => $r->cookie().'='.app(Sessions::class)->open($r, $user, $id, true, 'load test')[0];
+        return Ctx::as($id, fn (): array => $this->crowd($slug, $id, $agents), new Actor('TENANT', $owner));
+    }
 
-            return ['slug' => $slug, 'key' => $key->public_key_id, 'secret' => app(SecretStore::class)->get($key->key_ref),
-                'agents' => T::q('agents')->where('status', 'ACTIVE')->orderByDesc('id')->limit($agents)->pluck('id')->map(static fn (mixed $a): string => $cookie(Realm::Agent, (int) $a))->all(),
-                'staff' => T::q('tenant_users')->orderBy('id')->limit(3)->pluck('id')->map(static fn (mixed $u): string => $cookie(Realm::Tenant, (int) $u))->all()];
-        }, new Actor('TENANT', $owner));
+    /** @return array{slug: string, key: string, secret: string, agents: list<string>, staff: list<string>} */
+    private function crowd(string $slug, int $id, int $agents): array
+    {
+        for ($i = T::q('agents')->count(); $i < $agents; $i++) {
+            $a = $this->agent($slug, "Load Agent $i", "load$i", null, ['TELEBIRR' => '09'.str_pad((string) (70000000 + $i), 8, '0', STR_PAD_LEFT)]);
+            app(LedgerCommands::class)->change('ADMIN_TOPUP', $a, Money::db('9000000.00'), 'load:start:'.$a, 'First balance');
+        }
+        $key = self::key();
+        $cookie = static fn (Realm $r, int $user): string => $r->cookie().'='.app(Sessions::class)->open($r, $user, $id, true, 'load test')[0];
+        $who = ['agents' => [], 'staff' => []];
+        foreach (T::q('agents')->where('status', 'ACTIVE')->orderByDesc('id')->limit($agents)->pluck('id') as $a) {
+            $who['agents'][] = $cookie(Realm::Agent, (int) $a);
+        }
+        foreach (T::q('tenant_users')->orderBy('id')->limit(3)->pluck('id') as $u) {
+            $who['staff'][] = $cookie(Realm::Tenant, (int) $u);
+        }
+
+        return ['slug' => $slug, 'key' => (string) $key->public_key_id, 'secret' => app(SecretStore::class)->get($key->key_ref)] + $who;
     }
 
     private function company(string $slug, string $colour, bool $ready): void

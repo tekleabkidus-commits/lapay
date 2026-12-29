@@ -11,6 +11,7 @@ user = $(id -un)
 group = $(id -gn)
 listen = $run/fpm.sock
 listen.mode = 0666
+listen.backlog = 4096
 pm = static
 pm.max_children = ${WORKERS:-24}
 env[TRUST_EDGE_PROXY] = true
@@ -25,22 +26,23 @@ php_admin_value[realpath_cache_size] = 4096K
 CONF
 cat > "$run/nginx.conf" <<CONF
 user $(id -un);
-worker_processes 1;
+worker_processes 2;
+worker_rlimit_nofile 65535;
 pid $run/nginx.pid;
 error_log $run/nginx.log;
-events { worker_connections 1024; }
+events { worker_connections 16384; }
 http {
   access_log off;
-  upstream php { server unix:$run/fpm.sock; keepalive 32; }
   server {
-    listen 8080;
+    listen 8080 backlog=4096;
     root $root/public;
     location / { try_files \$uri /index.php?\$query_string; }
-    location = /index.php { include /etc/nginx/fastcgi_params; fastcgi_param SCRIPT_FILENAME \$document_root/index.php; fastcgi_pass php; fastcgi_keep_conn on; }
+    location = /index.php { include /etc/nginx/fastcgi_params; fastcgi_param SCRIPT_FILENAME \$document_root/index.php; fastcgi_pass unix:$run/fpm.sock; }
   }
 }
 CONF
 chmod 755 "$run"
+sudo sysctl -qw net.core.somaxconn=4096
 fpm=$(command -v "php-fpm${PHP}" || ls "/usr/sbin/php-fpm${PHP}")
 sudo "$fpm" --fpm-config "$run/fpm.conf" --daemonize
 sudo nginx -c "$run/nginx.conf"

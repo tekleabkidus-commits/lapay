@@ -155,3 +155,33 @@ and the secret `MAIL_PASSWORD`. Deploy, then `php artisan lalapay:doctor --mail-
 **The real system is a second environment** with its own database, its own keys, `LALAPAY_DEMO=false`, and without
 `php artisan lalapay:demo`. Never turn a demo system into the real one. Make the first two administrators with
 `php artisan lalapay:make-admin --name="…" --email=…`. Read [Before real money](BEFORE-REAL-MONEY.md) first.
+
+## 8. The size for 30,000 requests a minute
+
+That is about 4,700 players waiting for a payment at the same moment, or about 600 new payments every minute.
+Sizes are worked out from what one request costs (see [speed](SPEED.md)). A [load test](LOAD-TEST.md) on a copy proves them.
+
+| Resource | Start | Busy hours and 30,000 a minute |
+|---|---|---|
+| **App cluster** | Flex 2 GiB, 2 replicas | the same, automatic scaling from 2 to 6 replicas |
+| **Worker cluster** | Pro 1 vCPU 4 GiB, 1 replica, scheduler on, `php artisan horizon` | the same |
+| **Database** | 0.5 to 2 units, history 7 days | 1 to 4 units |
+| **Cache** | Valkey 1 GB, **noeviction** | the same |
+| **WebSockets** | 500 connections (agents and office) | the same; more when more than 400 agents are open at once |
+
+```
+DB_PERSISTENT=true
+```
+
+This keeps connections to the database open. Every web process then holds one: a 2 GiB replica has about 68.
+So **replicas × 68 + 60 must stay under the connection limit of the database** (`SHOW max_connections`). Leave it `false` with a
+database of 0.25 units, like the demo's.
+
+Two limits can be changed without a new version. Everybody who is over a limit gets a polite "wait a moment":
+
+| Setting | Normal | What it counts |
+|---|---|---|
+| `RATE_PROVIDER_KEY` | 3000 a minute | requests of one betting site |
+| `RATE_CHECKOUT_ADDRESS` | 6000 a minute | players behind one internet address. Mobile networks put thousands of people behind one |
+
+Choose a spending **alert**, not the limit that switches the system off.

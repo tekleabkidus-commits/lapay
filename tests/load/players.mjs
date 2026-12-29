@@ -127,14 +127,19 @@ async function worker(cookie) {
   await beat();
   setInterval(beat, 30_000);
   setInterval(() => ask('agent: anything new?', 'GET', '/agent/v1/sync', me), 45_000);
+  // Agents look at their bank for a while before they answer, for several players side by side.
+  const taken = new Set();
+  const answer = async (d) => {
+    await sleep(between(30, 240) / hurry);
+    const one = await ask('agent: one deposit', 'GET', '/agent/v1/deposits/' + d.reference, me);
+    await sleep(between(2, 6));
+    if (one.data?.data?.can_answer) await ask('agent: the money arrived', 'POST', `/agent/v1/deposits/${d.reference}/confirm`, { ...me, headers: { ...me.headers, 'Idempotency-Key': 'load-' + d.reference }, body: { verified: true } });
+    else taken.delete(d.reference);
+  };
   for (;;) {
     await sleep(between(4, 8));
     const list = await ask('agent: open deposits', 'GET', '/agent/v1/deposits?show=open', me);
-    for (const d of (list.data?.data ?? []).filter((x) => x.status === 'PAYMENT_SUBMITTED').reverse()) {
-      const one = await ask('agent: one deposit', 'GET', '/agent/v1/deposits/' + d.reference, me);
-      await sleep(between(8, 25) / hurry);
-      if (one.data?.data?.can_answer) await ask('agent: the money arrived', 'POST', `/agent/v1/deposits/${d.reference}/confirm`, { ...me, headers: { ...me.headers, 'Idempotency-Key': 'load-' + d.reference }, body: { verified: true } });
-    }
+    for (const d of (list.data?.data ?? []).filter((x) => x.status === 'PAYMENT_SUBMITTED' && !taken.has(x.reference))) { taken.add(d.reference); void answer(d); }
   }
 }
 async function office(cookie) {
@@ -145,33 +150,33 @@ async function office(cookie) {
 // ----- the test --------------------------------------------------------------------------------------------------------
 const began = Date.now();
 const age = () => (Date.now() - began) / 1000;
-const want = () => { const t = age(); return t < ramp ? target * (t / ramp) : t < ramp + hold ? target : t < ramp + hold + spikeFor ? target * spike : 0; };
+const want = () => { const t = age(); return t < ramp ? target * Math.min(1, t / ramp * 2) : t < ramp + hold ? target : t < ramp + hold + spikeFor ? target * spike : 0; };
 for (const [i, c] of w.agents.entries()) setTimeout(() => void worker(c), i * 30_000 / w.agents.length);
 await sleep(Math.min(10, ramp / 4));
 for (const c of w.staff) void office(c);
 
-let each = 40; // requests one player causes, learned while the test runs
+// Players come as in real life, whether the servers keep up or not. One player causes about EACH requests over several minutes, so
+// they come at full speed in the first half of the ramp; the second half fills the waiting rooms. Later EACH is corrected slowly.
+let each = Number(env.EACH ?? 36);
 let due = 0;
-let asked = 0;
+let came = 0;
 const minutes = [];
 const clock = setInterval(() => {
   const s = second;
   second = 0;
-  asked += s;
   lately.push(s);
   if (lately.length > 15) lately.shift();
   const now = lately.reduce((a, b) => a + b, 0) / lately.length;
   const t = age();
   if (!closing && t > ramp) holding = true;
   if (holding && t <= ramp + hold + spikeFor) minutes.push(s);
-  // Players arrive so that the asked number of requests comes out; more of them while it is below, fewer while it is above.
   const goal = want();
   if (goal > 0) {
-    const pull = now === 0 ? 2 : Math.max(0.2, Math.min(3, (goal / now) ** 2));
-    due += goal / each * pull;
-    while (due >= 1) { due--; void player(); }
+    due += goal / each;
+    while (due >= 1) { due--; came++; void player(); }
   }
-  if (Math.floor(t) % 15 === 0) console.log(`${Math.floor(t)} s: ${Math.round(now * 60)} a minute (goal ${Math.round(goal * 60)}), ${result.open} players here, ${result.confirmed} deposits done, wrong ${JSON.stringify(wrong)}`);
+  if (t > ramp && t < ramp + hold && now > 0) each *= 1 + Math.max(-0.002, Math.min(0.002, now / goal - 1));
+  if (Math.floor(t) % 15 === 0) console.log(`${Math.floor(t)} s: ${Math.round(now * 60)} a minute (goal ${Math.round(goal * 60)}), ${result.open} players here, ${came} came, ${result.confirmed} deposits done, wrong ${JSON.stringify(wrong)}`);
   const all = Object.values(kinds).reduce((a, k) => [a[0] + k.n, a[1] + k.bad], [0, 0]);
   if (all[0] > 2000 && all[1] / all[0] > 0.2) { console.log('Too many errors: the test stops itself.'); report(); }
 }, 1000);
@@ -200,7 +205,7 @@ function report() {
     ...rows.map((r) => [`95 of 100 answers fast enough, ${r.name}: ${Math.round(r.p95)} ms`, r.p95 <= (r.name.startsWith('player asks') ? slowest.quick : slowest.other)]),
   ];
   const text = ['| request | how many | errors | half below, ms | 95% below, ms | 99% below, ms |', '|---|---|---|---|---|---|', ...rows.sort((a, b) => b.n - a.n).map((r) => `| ${r.name} | ${r.n} | ${r.bad} | ${r.p50.toFixed(0)} | ${r.p95.toFixed(0)} | ${r.p99.toFixed(0)} |`), '',
-    `${result.started} players came, ${result.confirmed} deposits done, ${result.noAgent} found no agent.`, `Busiest second: ${Math.max(...minutes, 0)} requests.`, JSON.stringify(wrong), '', ...checks.map(([t, ok]) => `${ok ? 'PASS' : 'FAIL'}  ${t}`)].join('\n');
+    `${result.started} players came, ${result.confirmed} deposits done, ${result.noAgent} found no agent.`, `Busiest second: ${Math.max(...minutes, 0)} requests. One payment caused about ${each.toFixed(0)} requests.`, JSON.stringify(wrong), '', ...checks.map(([t, ok]) => `${ok ? 'PASS' : 'FAIL'}  ${t}`)].join('\n');
   writeFileSync('load.md', text + '\n');
   console.log(text);
   process.exit(checks.every(([, ok]) => ok) ? 0 : 1);
