@@ -54,6 +54,8 @@ final class Apps
         }
         $r = $this->page('checkout', 'Payment', parents: $parents === [] ? "'none'" : implode(' ', array_unique($parents)));
         $r->headers->set('Referrer-Policy', 'no-referrer');
+        // The same empty page for every player of this company, so the network in front of us may hand it out for a minute.
+        $r->headers->set('Cache-Control', 'public, max-age=0, s-maxage=60');
 
         return $r;
     }

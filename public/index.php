@@ -13,6 +13,11 @@ if (file_exists($maintenance = __DIR__.'/../storage/framework/maintenance.php'))
 // Register the Composer autoloader...
 require __DIR__.'/../vendor/autoload.php';
 
+// A waiting player who asks again gets the last answer without starting everything, if nothing has changed.
+if (App\Http\Checkout\QuickStatus::handle($_SERVER, __DIR__.'/../bootstrap/cache/config.php')) {
+    return;
+}
+
 // Bootstrap Laravel and handle the request...
 /** @var Application $app */
 $app = require_once __DIR__.'/../bootstrap/app.php';

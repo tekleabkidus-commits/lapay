@@ -127,9 +127,10 @@ final class CheckoutSessions
         if ($policy['type'] === 'FIXED') {
             $fits = false;
             $last = null;
-            foreach ($usable as $m) {
+            $amount = Money::parse($policy['amount'], $in['currency']);
+            foreach (Limits::boundsOf($in['direction'], $usable, $in['currency']) as $bounds) {
                 try {
-                    Limits::assertBounds($in['direction'], $m, Money::parse($policy['amount'], $in['currency']));
+                    Limits::assertWithin($in['direction'], $bounds, $amount);
                     $fits = true;
                 } catch (DomainError $e) {
                     $last = $e;

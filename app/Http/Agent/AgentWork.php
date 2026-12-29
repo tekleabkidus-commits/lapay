@@ -266,12 +266,13 @@ final class AgentWork
     private function state(): array
     {
         $me = self::me();
-        $r = DB::selectOne("SELECT (SELECT count(*) FROM deposit_assignments a JOIN deposit_requests d ON d.id = a.deposit_id WHERE a.agent_id = g.id AND d.status = 'PAYMENT_SUBMITTED') AS deposits,
-              (SELECT count(*) FROM withdrawal_assignments a JOIN withdrawal_requests w ON w.id = a.withdrawal_id WHERE a.agent_id = g.id AND a.revoked_at IS NULL AND w.status IN ('AGENT_ASSIGNED','PROCESSING')) AS withdrawals,
-              (SELECT count(*) FROM payment_searches p JOIN deposit_assignments a ON a.deposit_id = p.deposit_id WHERE a.agent_id = g.id AND p.status = 'OPEN') AS searches,
+        // The company is named for both tables, so the open work of today is searched and not everything an agent ever did.
+        $r = DB::selectOne("SELECT (SELECT count(*) FROM deposit_assignments a JOIN deposit_requests d ON d.id = a.deposit_id WHERE a.tenant_id = g.tenant_id AND d.tenant_id = g.tenant_id AND a.agent_id = g.id AND d.status = 'PAYMENT_SUBMITTED') AS deposits,
+              (SELECT count(*) FROM withdrawal_assignments a JOIN withdrawal_requests w ON w.id = a.withdrawal_id WHERE a.tenant_id = g.tenant_id AND w.tenant_id = g.tenant_id AND a.agent_id = g.id AND a.revoked_at IS NULL AND w.status IN ('AGENT_ASSIGNED','PROCESSING')) AS withdrawals,
+              (SELECT count(*) FROM payment_searches p JOIN deposit_assignments a ON a.deposit_id = p.deposit_id WHERE a.tenant_id = g.tenant_id AND p.tenant_id = g.tenant_id AND a.agent_id = g.id AND p.status = 'OPEN' AND p.closed_at IS NULL) AS searches,
               (SELECT count(*) FROM in_app_notifications n WHERE n.recipient_realm = 'AGENT' AND n.recipient_id = g.id AND n.read_at IS NULL) AS unread,
-              (SELECT coalesce(max(d.updated_at), '-infinity') FROM deposit_assignments a JOIN deposit_requests d ON d.id = a.deposit_id WHERE a.agent_id = g.id AND a.assigned_at > now() - interval '2 days') AS d_at,
-              (SELECT coalesce(max(w.updated_at), '-infinity') FROM withdrawal_assignments a JOIN withdrawal_requests w ON w.id = a.withdrawal_id WHERE a.agent_id = g.id AND a.assigned_at > now() - interval '7 days') AS w_at,
+              (SELECT coalesce(max(d.updated_at), '-infinity') FROM deposit_assignments a JOIN deposit_requests d ON d.id = a.deposit_id WHERE a.tenant_id = g.tenant_id AND a.agent_id = g.id AND a.assigned_at > now() - interval '2 days') AS d_at,
+              (SELECT coalesce(max(w.updated_at), '-infinity') FROM withdrawal_assignments a JOIN withdrawal_requests w ON w.id = a.withdrawal_id WHERE a.tenant_id = g.tenant_id AND a.agent_id = g.id AND a.assigned_at > now() - interval '7 days') AS w_at,
               (SELECT coalesce(max(version), 0) FROM agent_float_accounts f WHERE f.agent_id = g.id) AS balance_version, g.status, g.version FROM agents g WHERE g.id = ? AND g.tenant_id = ?", [$me, Ctx::tenant()]);
 
         return ['presence' => app(Presence::class)->state($me), 'status' => $r->status, 'can' => Capability::all($r->status), 'stopped' => app(EmergencyGate::class)->agentStopped($me), 'waiting' => ['deposits' => (int) $r->deposits, 'withdrawals' => (int) $r->withdrawals, 'searches' => (int) $r->searches, 'unread' => (int) $r->unread],

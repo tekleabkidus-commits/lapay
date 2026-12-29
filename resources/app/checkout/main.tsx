@@ -72,8 +72,11 @@ function App() {
   useEffect(() => {
     if (!t || t.final) return;
     let timer = 0;
-    const ask = () => { if (document.hidden) { timer = window.setTimeout(ask, 2000); return; } api('GET', '/transaction').then((x) => x && got(x)).catch(() => { timer = window.setTimeout(ask, 6000); }); };
-    timer = window.setTimeout(ask, t.poll_after * 1000);
+    let missed = 0;
+    // Not everybody at the same moment, and less often while the server does not answer.
+    const wait = (s: number) => { timer = window.setTimeout(ask, s * (900 + Math.random() * 200)); };
+    const ask = () => { if (document.hidden) { timer = window.setTimeout(ask, 2000); return; } api('GET', '/transaction').then((x) => x && got(x)).catch(() => wait(Math.min(30, 6 * 2 ** missed++))); };
+    wait(t.poll_after);
     return () => clearTimeout(timer);
   }, [t, got]);
   const state = t?.status;

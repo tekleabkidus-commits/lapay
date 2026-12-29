@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=$PWD
-export PG_CONTAINER=$1 REDIS_CONTAINER=$2
+export PG_CONTAINER=$1 REDIS_CONTAINER=$2 TRUST_EDGE_PROXY=true DB_PERSISTENT=${DB_PERSISTENT:-true} QUICK=1
 
 psql -qh 127.0.0.1 -U postgres -c 'ALTER SYSTEM SET max_connections = 300' -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
 docker restart "$PG_CONTAINER" > /dev/null && until pg_isready -qh 127.0.0.1; do sleep 1; done

@@ -11,6 +11,7 @@ use App\Kernel\Security\Vault;
 use App\Kernel\Support\Ref;
 use App\Kernel\Tenancy\T;
 use App\Modules\Checkout\CheckoutSessions;
+use App\Modules\Checkout\StatusMemory;
 use App\Modules\Deposits\Deposits;
 use App\Modules\Features\Features;
 use App\Modules\Files\Files;
@@ -21,6 +22,7 @@ use App\Modules\Tenancy\Methods;
 use App\Modules\Tenancy\Settings;
 use App\Modules\Views\PublicStatus;
 use App\Modules\Withdrawals\Withdrawals;
+use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -35,8 +37,10 @@ final class CheckoutApi
         $codes = T::json($s->allowed_methods);
         // A deposit needs an agent with an account at that bank, so a bank without one is not offered.
         $served = $s->direction === 'DEPOSIT' ? Methods::withAgents() : null;
-        $methods = Methods::query()->orderBy('m.sort_order')->get()->filter(static fn (object $m): bool => Methods::usable($m, $s->direction) && ($served === null || in_array((int) $m->id, $served, true)) && ($codes === [] || in_array($m->code, $codes, true)))->map(static function (object $m) use ($s, $cur): array {
-            [$min, $max] = Limits::bounds($s->direction, $m, $cur);
+        $methods = Methods::query()->orderBy('m.sort_order')->get()->filter(static fn (object $m): bool => Methods::usable($m, $s->direction) && ($served === null || in_array((int) $m->id, $served, true)) && ($codes === [] || in_array($m->code, $codes, true)));
+        $bounds = Limits::boundsOf($s->direction, $methods, $cur);
+        $methods = $methods->map(static function (object $m) use ($bounds): array {
+            [$min, $max] = $bounds[(int) $m->id];
 
             return ['code' => $m->code, 'name' => Methods::name($m), 'min' => $min?->wire(), 'max' => $max?->wire(), 'help' => $m->instructions];
         })->values()->all();
@@ -117,38 +121,62 @@ final class CheckoutApi
 
     public function transaction(Request $request): JsonResponse
     {
-        return $this->answer(self::s($request));
+        $kept = $request->attributes->get('kept');
+        if ($kept !== null) {
+            return self::reply(StatusMemory::open($kept, app(StringEncrypter::class)));
+        }
+        $s = self::s($request);
+        $mark = StatusMemory::mark((int) $s->id);
+        [$t, $pace] = $this->read($s);
+        if ($t === null) {
+            return self::reply(null);
+        }
+        StatusMemory::keep($s, (string) $request->bearerToken(), $mark, $t, $pace);
+
+        return self::reply(StatusMemory::now($t, $pace));
     }
 
     private function answer(object $s, int $status = 200): JsonResponse
     {
-        $t = $this->transactionOf($s);
+        return self::reply($this->transactionOf($s), $status);
+    }
 
+    /** @param array<string, mixed>|null $t */
+    private static function reply(?array $t, int $status = 200): JsonResponse
+    {
         return response()->json(['data' => $t], $status, ['X-Poll-After' => (string) ($t['poll_after'] ?? 5)]);
     }
 
     /** @return array<string, mixed>|null */
     private function transactionOf(object $s): ?array
     {
+        [$t, $pace] = $this->read($s);
+
+        return $t === null ? null : StatusMemory::now($t, $pace);
+    }
+
+    /** @return array{?array<string, mixed>, array{kind: string, state: string, changed: int, ends: ?int}} what is true now, and how fast it can change */
+    private function read(object $s): array
+    {
         $deposit = $s->direction === 'DEPOSIT';
         $x = T::q($deposit ? 'deposit_requests' : 'withdrawal_requests')->where('checkout_session_id', $s->id)->first();
         if ($x === null) {
-            return null;
+            return [null, ['kind' => $s->direction, 'state' => '', 'changed' => time(), 'ends' => null]];
         }
+        $pace = ['kind' => $s->direction, 'state' => $x->status, 'changed' => (int) strtotime($x->updated_at), 'ends' => $x->status === 'AWAITING_PAYMENT' ? (int) strtotime($x->expiry_at) : null];
         $m = Methods::byId((int) $x->payment_method_id);
         $cur = trim($x->currency);
         $state = $deposit ? PublicStatus::deposit($x->status) : PublicStatus::withdrawal($x->status);
-        $age = time() - strtotime($x->updated_at);
         $out = ['reference' => $x->reference, 'status' => $state, 'amount' => Money::db($deposit ? $x->requested_amount : $x->amount, $cur)->wire(), 'method' => ['code' => $m->code, 'name' => Methods::name($m)], 'version' => (int) $x->version, 'created_at' => Ref::iso($x->created_at), 'updated_at' => Ref::iso($x->updated_at),
-            'server_time' => Ref::iso(now()->toIso8601String()), 'final' => $x->finalized_at !== null, 'poll_after' => $x->finalized_at !== null ? 60 : ($age < 120 ? 3 : ($age < 900 ? 8 : 20))];
+            'final' => $x->finalized_at !== null];
         if (! $deposit) {
             $d = T::q('withdrawal_payout_destination_snapshots')->where('withdrawal_id', $x->id)->first();
 
-            return $out + ['destination' => ['number' => $d->destination_masked, 'holder' => $d->holder_name], 'cancellable' => in_array($x->status, ['PLAYER_BALANCE_HELD', 'AGENT_ASSIGNED'], true) && Features::on('player_withdrawal_cancel'),
+            return [$out + ['destination' => ['number' => $d->destination_masked, 'holder' => $d->holder_name], 'cancellable' => in_array($x->status, ['PLAYER_BALANCE_HELD', 'AGENT_ASSIGNED'], true) && Features::on('player_withdrawal_cancel'),
                 'ended_because' => match (true) {
                     $x->status === 'HOLD_FAILED' => 'HOLD_FAILED', $x->status !== 'CANCELLED' => null, $x->cancel_origin === 'PLAYER' => 'PLAYER',
                     default => T::q('withdrawal_reason_snapshots')->where('withdrawal_id', $x->id)->orderByDesc('id')->value('category') === 'PLAYER_DETAILS' ? 'DETAILS' : 'UNAVAILABLE'
-                }];
+                }], $pace];
         }
         $out['confirmed_amount'] = $x->confirmed_amount === null ? null : Money::db($x->confirmed_amount, $cur)->wire();
         $out['ended_because'] = match ($x->status) {
@@ -159,7 +187,7 @@ final class CheckoutApi
             $out['pay_to'] = ['holder' => $snap->account_holder, 'number' => $snap->pii_vault_id === null ? $snap->account_number_masked : app(Vault::class)->get((int) $snap->pii_vault_id), 'expires_at' => Ref::iso($x->expiry_at), 'help' => $m->instructions];
         }
 
-        return $out;
+        return [$out, $pace];
     }
 
     private function method(object $s, string $code): object

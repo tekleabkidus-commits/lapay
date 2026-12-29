@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->controller(ProviderApi::class)->group(static function (): void {
     Route::post('callbacks/{integration}', 'callback')->middleware('rate:callback,1200');
-    Route::middleware([SignedByKey::class, 'rate:provider,600'])->group(static function (): void {
+    Route::middleware([SignedByKey::class, 'rate:provider,'.config('lalapay.rates.provider_key')])->group(static function (): void {
         Route::post('checkout-sessions', 'createSession')->middleware('idem:checkout_session.create');
         Route::get('checkout-sessions/{ref}', 'session');
         Route::post('checkout-sessions/{ref}/revoke', 'revoke');

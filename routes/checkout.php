@@ -6,7 +6,7 @@ use App\Http\Checkout\CheckoutApi;
 use App\Http\Checkout\PlayerSession;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('checkout/v1')->middleware(['rate:checkout-address,600', PlayerSession::class, 'rate:checkout,90'])->controller(CheckoutApi::class)->group(static function (): void {
+Route::prefix('checkout/v1')->middleware(['rate:checkout-address,'.config('lalapay.rates.checkout_address'), PlayerSession::class, 'rate:checkout,'.config('lalapay.rates.checkout_session')])->controller(CheckoutApi::class)->group(static function (): void {
     Route::get('session', 'session');
     Route::get('transaction', 'transaction');
     Route::post('close', 'close')->middleware('rate:checkout-close,10,600');

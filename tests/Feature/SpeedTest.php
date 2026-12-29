@@ -1,0 +1,146 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Http\Checkout\QuickStatus;
+use App\Kernel\Money\Money;
+use App\Kernel\Tenancy\T;
+use App\Modules\Checkout\StatusMemory;
+use App\Modules\Deposits\Deposits;
+use App\Modules\Limits\Limits;
+use App\Modules\Tenancy\Methods;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Tests\Http;
+use Tests\World;
+
+/** @return array{list<string>, mixed} the questions to the database, and the answer */
+function asked(callable $do): array
+{
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $r = $do();
+    $log = array_column(DB::getQueryLog(), 'query');
+    DB::disableQueryLog();
+
+    return [$log, $r];
+}
+
+it('answers a waiting player who asks again without the database, and never with an old answer', function (): void {
+    $w = World::make();
+    $agent = $w->agent();
+    $t = playerToken($w);
+    $poll = static fn () => Http::player($w, $t, 'GET', '/transaction')->assertOk();
+    expect($poll()->json('data'))->toBeNull();
+    $d = Http::player($w, $t, 'POST', '/deposits', ['method' => 'TELEBIRR'])->assertStatus(201)->json('data');
+    $first = $poll()->assertJsonPath('data.status', 'AWAITING_PAYMENT');
+    [$log, $second] = asked($poll);
+    expect($log)->toBe([])->and($second->json('data.pay_to'))->toBe($d['pay_to']);
+    $same = static fn ($r): array => array_diff_key($r->json('data'), ['server_time' => 1, 'poll_after' => 1]);
+    expect($same($second))->toBe($same($first))->and($second->headers->get('X-Poll-After'))->toBe((string) $second->json('data.poll_after'));
+
+    Http::player($w, $t, 'POST', '/deposits/payment', ['reference' => 'CBE998877'])->assertOk();
+    $poll()->assertJsonPath('data.status', 'PAYMENT_SUBMITTED')->assertJsonMissingPath('data.pay_to');
+    $poll()->assertJsonPath('data.status', 'PAYMENT_SUBMITTED');
+    Http::agent($w, $agent, 'POST', '/deposits/'.$d['reference'].'/confirm', ['verified' => true])->assertOk();
+    $poll()->assertJsonPath('data.status', 'CONFIRMED')->assertJsonPath('data.final', true);
+    $w->assertSound();
+});
+
+it('forgets an answer that was read just before a change', function (): void {
+    $w = World::make();
+    $w->agent();
+    $d = $w->deposit();
+    $s = T::find('checkout_sessions', (int) $d->checkout_session_id);
+    $token = 'cs_'.str_repeat('a', 64);
+    $pace = ['kind' => 'DEPOSIT', 'state' => 'AWAITING_PAYMENT', 'changed' => time(), 'ends' => null];
+    $mark = StatusMemory::mark((int) $s->id);
+    // Between reading and keeping, the player pays in another window.
+    app(Deposits::class)->submitPayment($s, 'CBE112233', null);
+    StatusMemory::keep($s, $token, $mark, ['status' => 'AWAITING_PAYMENT', 'final' => false], $pace);
+    expect(StatusMemory::recall($token))->toBeNull();
+    // A change that is undone was no change.
+    $mark = StatusMemory::mark((int) $s->id);
+    try {
+        DB::transaction(static function () use ($d): void {
+            app(Deposits::class)->paymentNotFound($d->reference, null, null, true);
+            throw new RuntimeException('undone');
+        });
+    } catch (RuntimeException) {
+    }
+    expect(StatusMemory::mark((int) $s->id))->toBe($mark)->and($w->status($d))->toBe('PAYMENT_SUBMITTED');
+});
+
+it('keeps no account number that somebody could read in the cache', function (): void {
+    $w = World::make();
+    $w->agent();
+    $t = playerToken($w);
+    $number = Http::player($w, $t, 'POST', '/deposits', ['method' => 'TELEBIRR'])->json('data.pay_to.number');
+    Http::player($w, $t, 'GET', '/transaction')->assertJsonPath('data.pay_to.number', $number);
+    $kept = (string) Cache::get(StatusMemory::answerKey($t));
+    expect($kept)->not->toBe('')->not->toContain($number)->not->toContain($t);
+});
+
+it('does the quick answer only for exactly that question', function (): void {
+    $ask = ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/checkout/v1/transaction', 'HTTP_AUTHORIZATION' => 'Bearer cs_'.str_repeat('b', 64)];
+    $file = tempnam(sys_get_temp_dir(), 'cfg');
+    // A cache that is not Redis: the application answers.
+    file_put_contents($file, "<?php return ['cache' => ['default' => 'array', 'stores' => ['array' => ['driver' => 'array']]], 'database' => []];");
+    foreach ([$ask, ['REQUEST_METHOD' => 'POST'] + $ask, ['REQUEST_URI' => '/checkout/v1/session'] + $ask, ['HTTP_AUTHORIZATION' => 'Bearer x'] + $ask, []] as $server) {
+        expect(QuickStatus::handle($server, $file))->toBeFalse();
+    }
+    expect(QuickStatus::handle($ask, '/nothing/here.php'))->toBeFalse();
+    unlink($file);
+});
+
+it('asks less often while a person or the player has to act', function (): void {
+    expect(StatusMemory::pace('DEPOSIT', 'AWAITING_PAYMENT', false, 5, 600))->toBe(30)
+        ->and(StatusMemory::pace('DEPOSIT', 'AWAITING_PAYMENT', false, 5, 8))->toBe(10)
+        ->and(StatusMemory::pace('DEPOSIT', 'AWAITING_PAYMENT', false, 5, -90))->toBe(3)
+        ->and(StatusMemory::pace('DEPOSIT', 'PAYMENT_SUBMITTED', false, 5, null))->toBe(5)
+        ->and(StatusMemory::pace('DEPOSIT', 'PROVIDER_CREDIT_PENDING', false, 5, null))->toBe(3)
+        ->and(StatusMemory::pace('WITHDRAWAL', 'PROCESSING', false, 200, null))->toBe(8)
+        ->and(StatusMemory::pace('WITHDRAWAL', 'PROCESSING', false, 5000, null))->toBe(30)
+        ->and(StatusMemory::pace('DEPOSIT', 'CONFIRMED', true, 5, null))->toBe(60);
+});
+
+it('finds the limits of all banks with one question, and the same ones as before', function (): void {
+    $w = World::make();
+    $m = Methods::query()->get();
+    $one = $m->firstWhere('code', 'TELEBIRR');
+    $check = static function () use ($m): void {
+        [$log, $all] = asked(static fn (): array => Limits::boundsOf('DEPOSIT', $m, 'ETB'));
+        expect($log)->toHaveCount(1);
+        foreach ($m as $x) {
+            foreach (['min', 'max'] as $i => $side) {
+                $strict = array_filter([Limits::value('deposit_'.$side, null, (int) $x->id), $x->{$side.'_amount'}, $x->{'catalog_'.$side}], static fn ($v): bool => $v !== null);
+                $want = null;
+                foreach ($strict as $v) {
+                    $v = Money::db((string) $v, 'ETB');
+                    $want = $want === null || ($side === 'min' ? $v->gt($want) : $v->lt($want)) ? $v : $want;
+                }
+                expect($all[(int) $x->id][$i]?->amount)->toBe($want?->amount);
+            }
+        }
+    };
+    $check();
+    $by = $w->staff['OWN'];
+    T::q('tenant_limits')->delete();
+    T::put('tenant_limits', ['limit_key' => 'deposit_max', 'value' => '9000.00', 'updated_by' => $by]);
+    T::put('tenant_limits', ['limit_key' => 'deposit_max', 'value' => '700.00', 'payment_method_id' => $one->id, 'updated_by' => $by]);
+    T::put('tenant_limits', ['limit_key' => 'deposit_min', 'value' => '250.00', 'updated_by' => $by]);
+    $check();
+    expect(Limits::bounds('DEPOSIT', $one, 'ETB')[1]->amount)->toBe('700.00');
+});
+
+it('still stops one player who asks far too often', function (): void {
+    $w = World::make();
+    $w->agent();
+    $t = playerToken($w);
+    Http::player($w, $t, 'POST', '/deposits', ['method' => 'TELEBIRR'])->assertStatus(201);
+    for ($i = 0; $i < 89; $i++) {
+        Http::player($w, $t, 'GET', '/transaction')->assertOk();
+    }
+    $r = Http::player($w, $t, 'GET', '/transaction')->assertStatus(429);
+    expect((int) $r->headers->get('Retry-After'))->toBeGreaterThan(0)->toBeLessThanOrEqual(60);
+});

@@ -41,6 +41,13 @@ return [
     'withdrawal_page_seconds' => 900,
     'approval_hours' => 24,
 
+    // Requests a minute. Many phones of one mobile network share one address, so an address may ask far more often than one player.
+    'rates' => [
+        'checkout_address' => (int) env('RATE_CHECKOUT_ADDRESS', 6000),
+        'checkout_session' => 90,
+        'provider_key' => (int) env('RATE_PROVIDER_KEY', 3000),
+    ],
+
     'provider' => [
         'timeouts' => ['creditPlayer' => 8, 'holdWithdrawal' => 8, 'confirmWithdrawal' => 15, 'releaseWithdrawal' => 15, 'refundWithdrawal' => 15, 'reportPaymentResult' => 15, 'lookupPlayer' => 5, 'getTransactionStatus' => 5],
         'recovery_backoff' => [5, 15, 30, 60, 120, 300, 600],

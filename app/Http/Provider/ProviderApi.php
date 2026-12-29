@@ -118,8 +118,10 @@ final class ProviderApi
         $in = In::take($request, ['direction' => 'required|string|in:DEPOSIT,WITHDRAWAL']);
         $cur = trim(Settings::currency());
         $served = $in['direction'] === 'DEPOSIT' ? Methods::withAgents() : null;
-        $rows = Methods::query()->where('m.active', true)->where('c.active', true)->orderBy('m.sort_order')->get()->map(static function (object $m) use ($in, $cur, $served): array {
-            [$min, $max] = Limits::bounds($in['direction'], $m, $cur);
+        $rows = Methods::query()->where('m.active', true)->where('c.active', true)->orderBy('m.sort_order')->get();
+        $bounds = Limits::boundsOf($in['direction'], $rows, $cur);
+        $rows = $rows->map(static function (object $m) use ($in, $bounds, $served): array {
+            [$min, $max] = $bounds[(int) $m->id];
 
             return ['code' => $m->code, 'name' => Methods::name($m), 'available' => Methods::usable($m, $in['direction']) && ($served === null || in_array((int) $m->id, $served, true)), 'min' => $min?->wire(), 'max' => $max?->wire(), 'account_number_pattern' => $m->validation_regex];
         });

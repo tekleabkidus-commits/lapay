@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { client, useWhere } from './query';
+import { changed, pace, useWhere } from './query';
 
 export type Live = 'live' | 'waiting' | 'off';
 
@@ -15,6 +15,11 @@ export function useLive(config: { key: string; host: string; port: number; tls: 
     if (!config || !channel) return;
     let stop = () => {};
     let gone = false;
+    let again = false;
+    let last = 0;
+    // An agent hears only of their own work; an office hears of everybody's.
+    const gap = channel.startsWith('private-agent.') ? 1500 : 5000;
+    const refresh = () => { timer.current = 0; last = Date.now(); if (!gone) changed(document.hidden); };
     void import('pusher-js').then(({ default: Pusher }) => {
       if (gone) return;
       const p = new Pusher(config.key, {
@@ -28,17 +33,21 @@ export function useLive(config: { key: string; host: string; port: number; tls: 
         },
       });
       p.connection.bind('state_change', (s: { current: string }) => {
-        setState(s.current === 'connected' ? 'live' : 'waiting');
-        if (s.current === 'connected') void client.invalidateQueries();
+        const on = s.current === 'connected';
+        setState(on ? 'live' : 'waiting');
+        pace.live = on;
+        // After a break everybody comes back at the same moment; they ask one after the other.
+        if (on) window.setTimeout(refresh, again ? Math.random() * 4000 : 0);
+        again ||= on;
       });
       p.subscribe(channel).bind('changed', () => {
-        // Many changes at once become one question.
-        clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => void client.invalidateQueries(), 250);
+        // The first change shows at once. When many follow, one question answers all of them, every few seconds.
+        if (timer.current) return;
+        timer.current = window.setTimeout(refresh, Math.max(250, gap - (Date.now() - last)));
       });
-      stop = () => p.disconnect();
+      stop = () => { pace.live = false; p.disconnect(); };
     });
-    return () => { gone = true; clearTimeout(timer.current); stop(); };
+    return () => { gone = true; clearTimeout(timer.current); timer.current = 0; stop(); };
   }, [base, channel, config?.key, config?.host, config?.port, config?.tls]);
   return state;
 }

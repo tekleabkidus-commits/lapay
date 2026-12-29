@@ -10,6 +10,7 @@ use App\Kernel\Events\Trail;
 use App\Kernel\Tenancy\Actor;
 use App\Kernel\Tenancy\Ctx;
 use App\Kernel\Tenancy\T;
+use App\Modules\Checkout\StatusMemory;
 use Illuminate\Support\Facades\DB;
 
 /** The legal moves of every request, in one table. A move is a guarded update, a state event, an audit event and an outbox event. */
@@ -97,6 +98,9 @@ final class Machine
         }
         foreach ((array) T::q($table)->where('id', $row->id)->first() as $column => $value) {
             $row->{$column} = $value;
+        }
+        if (isset($row->checkout_session_id)) {
+            DB::afterCommit(static fn () => StatusMemory::changed((int) $row->checkout_session_id));
         }
         $version = isset($row->assignment_version) ? (int) $row->assignment_version : null;
         Trail::state($kind, (int) $row->id, $from, $to, $detail, $version, $actor);

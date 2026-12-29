@@ -9,6 +9,7 @@ use App\Kernel\Financial\Tx;
 use App\Kernel\Money\Money;
 use App\Kernel\Support\Ref;
 use App\Kernel\Tenancy\Ctx;
+use App\Kernel\Tenancy\T;
 use App\Modules\Tenancy\Settings;
 use Illuminate\Support\Facades\DB;
 
@@ -48,9 +49,39 @@ final class Limits
      */
     public static function bounds(string $direction, object $method, string $currency): array
     {
+        return self::boundsOf($direction, [$method], $currency)[(int) $method->id];
+    }
+
+    /**
+     * The same for many methods, with one question to the database.
+     *
+     * @param  iterable<object>  $methods
+     * @return array<int, array{?Money, ?Money}> by method id
+     */
+    public static function boundsOf(string $direction, iterable $methods, string $currency): array
+    {
         $prefix = strtolower($direction);
-        $min = [self::value($prefix.'_min', null, (int) $method->id), $method->min_amount, $method->catalog_min ?? null];
-        $max = [self::value($prefix.'_max', null, (int) $method->id), $method->max_amount, $method->catalog_max ?? null];
+        $set = [];
+        foreach (T::q('tenant_limits')->whereIn('limit_key', [$prefix.'_min', $prefix.'_max'])->get(['limit_key', 'value', 'payment_method_id']) as $l) {
+            $set[$l->limit_key][$l->payment_method_id === null ? 0 : (int) $l->payment_method_id] = $l->value;
+        }
+        $out = [];
+        foreach ($methods as $m) {
+            // A value for one method comes before the value for all, and that before the platform's own.
+            $of = static fn (string $key): mixed => array_key_exists((int) $m->id, $set[$key] ?? []) ? $set[$key][(int) $m->id] : (array_key_exists(0, $set[$key] ?? []) ? $set[$key][0] : config("lalapay.limits.$key"));
+            $out[(int) $m->id] = self::strictest([$of($prefix.'_min'), $m->min_amount, $m->catalog_min ?? null], [$of($prefix.'_max'), $m->max_amount, $m->catalog_max ?? null], $currency);
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  list<mixed>  $min
+     * @param  list<mixed>  $max
+     * @return array{?Money, ?Money}
+     */
+    private static function strictest(array $min, array $max, string $currency): array
+    {
         $pick = static function (array $values, int $sign) use ($currency): ?Money {
             $best = null;
             foreach ($values as $v) {
@@ -68,7 +99,13 @@ final class Limits
 
     public static function assertBounds(string $direction, object $method, Money $amount): void
     {
-        [$min, $max] = self::bounds($direction, $method, $amount->currency);
+        self::assertWithin($direction, self::bounds($direction, $method, $amount->currency), $amount);
+    }
+
+    /** @param array{?Money, ?Money} $bounds */
+    public static function assertWithin(string $direction, array $bounds, Money $amount): void
+    {
+        [$min, $max] = $bounds;
         if ($min !== null && $amount->lt($min)) {
             throw self::exceeded(strtolower($direction).'_min', $min->amount);
         }
@@ -131,16 +168,16 @@ final class Limits
     public static function openRequests(int $agentId): int
     {
         return (int) DB::selectOne("SELECT (SELECT count(*) FROM deposit_assignments a JOIN deposit_requests d ON d.id = a.deposit_id
-              WHERE a.tenant_id = ? AND a.agent_id = ? AND d.status IN ('AWAITING_PAYMENT','PAYMENT_SUBMITTED','PROVIDER_CREDIT_PENDING','RECOVERY_PENDING'))
+              WHERE a.tenant_id = ? AND d.tenant_id = a.tenant_id AND a.agent_id = ? AND d.status IN ('AWAITING_PAYMENT','PAYMENT_SUBMITTED','PROVIDER_CREDIT_PENDING','RECOVERY_PENDING'))
             + (SELECT count(*) FROM withdrawal_assignments a JOIN withdrawal_requests w ON w.id = a.withdrawal_id
-              WHERE a.tenant_id = ? AND a.agent_id = ? AND a.revoked_at IS NULL AND w.status IN ('AGENT_ASSIGNED','PROCESSING')) AS n",
+              WHERE a.tenant_id = ? AND w.tenant_id = a.tenant_id AND a.agent_id = ? AND a.revoked_at IS NULL AND w.status IN ('AGENT_ASSIGNED','PROCESSING')) AS n",
             [Ctx::tenant(), $agentId, Ctx::tenant(), $agentId])->n;
     }
 
     public static function unpaid(int $agentId): int
     {
         return (int) DB::selectOne("SELECT count(*) AS n FROM deposit_assignments a JOIN deposit_requests d ON d.id = a.deposit_id
-            WHERE a.tenant_id = ? AND a.agent_id = ? AND d.status = 'AWAITING_PAYMENT'", [Ctx::tenant(), $agentId])->n;
+            WHERE a.tenant_id = ? AND d.tenant_id = a.tenant_id AND a.agent_id = ? AND d.status = 'AWAITING_PAYMENT'", [Ctx::tenant(), $agentId])->n;
     }
 
     /** Manual deposit limits; the caller holds the account lock. */

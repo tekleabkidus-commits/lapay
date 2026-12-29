@@ -8,7 +8,6 @@ use App\Kernel\Errors\DomainError;
 use App\Kernel\Tenancy\Ctx;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
 
 /** "rate:name,limit,seconds" counted per signed-in actor, or per address when nobody is signed in. */
@@ -18,15 +17,14 @@ final class Throttle
     {
         $actor = Ctx::actor();
         $who = $actor->realm === 'SYSTEM' ? 'ip:'.$request->ip() : $actor->realm.':'.($actor->sessionId ?? $actor->id);
-        $key = "rate:$name:$who";
         $max = (int) $limit;
-        if (RateLimiter::tooManyAttempts($key, $max)) {
-            $request->attributes->set('retry_after', RateLimiter::availableIn($key));
-            throw DomainError::because('RATE_LIMITED', null, ['retry_after_seconds' => RateLimiter::availableIn($key)]);
+        [$used, $left] = Meter::hit("rate:$name:$who", (int) $seconds);
+        if ($used > $max) {
+            $request->attributes->set('retry_after', $left);
+            throw DomainError::because('RATE_LIMITED', null, ['retry_after_seconds' => $left]);
         }
-        RateLimiter::hit($key, (int) $seconds);
         $response = $next($request);
-        $response->headers->add(['RateLimit-Limit' => (string) $max, 'RateLimit-Remaining' => (string) RateLimiter::remaining($key, $max), 'RateLimit-Reset' => (string) RateLimiter::availableIn($key)]);
+        $response->headers->add(['RateLimit-Limit' => (string) $max, 'RateLimit-Remaining' => (string) ($max - $used), 'RateLimit-Reset' => (string) $left]);
 
         return $response;
     }

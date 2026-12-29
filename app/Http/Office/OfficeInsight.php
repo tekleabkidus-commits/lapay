@@ -26,6 +26,7 @@ use App\Modules\Tenancy\Settings;
 use App\Modules\Views\Lookup;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /** Overview, ranking, presence, fraud alerts, reports and the audit trail. */
@@ -49,7 +50,8 @@ final class OfficeInsight
         $tenant = Settings::tenant();
         $cur = trim($tenant->operating_currency);
         $money = static fn (?string $a): array => Money::db($a ?? '0', $cur)->wire();
-        $today = DB::selectOne("WITH w AS (SELECT (date_trunc('day', now() AT TIME ZONE ?) AT TIME ZONE ?) AS a)
+        // These add up whole days. Everybody in the office sees the same numbers, so they are counted once for all of them.
+        $today = self::shared("today:$t", 10, static fn (): ?object => DB::selectOne("WITH w AS (SELECT (date_trunc('day', now() AT TIME ZONE ?) AT TIME ZONE ?) AS a)
             SELECT (SELECT count(*) FROM deposit_requests d, w WHERE d.tenant_id = t.id AND d.created_at >= w.a) AS dep_all, (SELECT count(*) FROM deposit_requests d, w WHERE d.tenant_id = t.id AND d.status = 'CONFIRMED' AND d.finalized_at >= w.a) AS dep_ok,
               (SELECT coalesce(sum(confirmed_amount), 0) FROM deposit_requests d, w WHERE d.tenant_id = t.id AND d.status = 'CONFIRMED' AND d.finalized_at >= w.a) AS dep_sum,
               (SELECT count(*) FROM deposit_requests d, w WHERE d.tenant_id = t.id AND d.finalized_at >= w.a AND d.status IN ('PAYMENT_NOT_FOUND','NO_AGENT_AVAILABLE','FAILED_PROVIDER')) AS dep_bad,
@@ -57,7 +59,7 @@ final class OfficeInsight
               (SELECT count(*) FROM withdrawal_requests d, w WHERE d.tenant_id = t.id AND d.status IN ('CONFIRMED','EXCEPTION_RESOLVED_CREDIT_AGENT') AND d.finalized_at >= w.a) AS wd_ok,
               (SELECT coalesce(sum(amount), 0) FROM withdrawal_requests d, w WHERE d.tenant_id = t.id AND d.status IN ('CONFIRMED','EXCEPTION_RESOLVED_CREDIT_AGENT') AND d.finalized_at >= w.a) AS wd_sum,
               (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM d.finalized_at - d.created_at)) FROM withdrawal_requests d, w WHERE d.tenant_id = t.id AND d.status = 'CONFIRMED' AND d.finalized_at >= w.a) AS wd_time,
-              (SELECT coalesce(sum(ledger_balance), 0) FROM agent_float_accounts WHERE tenant_id = t.id) AS balance FROM tenants t WHERE t.id = ?", [$tenant->timezone, $tenant->timezone, $t]);
+              (SELECT coalesce(sum(ledger_balance), 0) FROM agent_float_accounts WHERE tenant_id = t.id) AS balance FROM tenants t WHERE t.id = ?", [$tenant->timezone, $tenant->timezone, $t]));
         $open = DB::selectOne("SELECT (SELECT count(*) FROM payment_searches WHERE tenant_id = t.id AND closed_at IS NULL) AS searches, (SELECT count(*) FROM deposit_requests WHERE tenant_id = t.id AND status = 'PAYMENT_SUBMITTED') AS deposits_waiting, (SELECT count(*) FROM deposit_requests WHERE tenant_id = t.id AND status = 'PAYMENT_SUBMITTED' AND sla_alerted_at IS NOT NULL) AS deposits_late,
               (SELECT count(*) FROM deposit_requests WHERE tenant_id = t.id AND status = 'RECOVERY_PENDING') + (SELECT count(*) FROM withdrawal_requests WHERE tenant_id = t.id AND status = 'RECOVERY_PENDING') AS provider_unclear,
               (SELECT count(*) FROM withdrawal_requests WHERE tenant_id = t.id AND status IN ('PLAYER_BALANCE_HELD','AGENT_ASSIGNED','PROCESSING')) AS withdrawals_open, (SELECT count(*) FROM withdrawal_requests WHERE tenant_id = t.id AND status = 'FROZEN_FOR_REVIEW') AS withdrawals_frozen,
@@ -65,11 +67,11 @@ final class OfficeInsight
               (SELECT count(*) FROM float_funding_requests WHERE tenant_id = t.id AND status IN ('SUBMITTED','UNDER_REVIEW')) AS funding, (SELECT count(*) FROM agent_payment_account_approvals WHERE tenant_id = t.id AND status = 'PENDING') AS accounts,
               (SELECT count(*) FROM pending_reversals WHERE tenant_id = t.id AND status = 'OUTSTANDING') AS debts, (SELECT count(*) FROM fraud_signals WHERE tenant_id = t.id AND occurred_at > now() - interval '24 hours') AS fraud_signals,
               (SELECT count(*) FROM emergency_controls WHERE (tenant_id = t.id OR tenant_id IS NULL) AND status = 'ACTIVE') AS emergencies, (SELECT count(*) FROM deposit_requests WHERE tenant_id = t.id AND provider_reversal_status = 'REPORTED') AS taken_back FROM tenants t WHERE t.id = ?", [$t]);
-        $days = DB::select("WITH d AS (SELECT generate_series((now() AT TIME ZONE ?)::date - 13, (now() AT TIME ZONE ?)::date, '1 day')::date AS day)
+        $days = self::shared("days:$t", 60, static fn (): array => DB::select("WITH d AS (SELECT generate_series((now() AT TIME ZONE ?)::date - 13, (now() AT TIME ZONE ?)::date, '1 day')::date AS day)
             SELECT d.day::text, coalesce(x.s, 0) AS deposits, coalesce(x.n, 0) AS deposit_count, coalesce(y.s, 0) AS withdrawals, coalesce(y.n, 0) AS withdrawal_count FROM d
               LEFT JOIN (SELECT (finalized_at AT TIME ZONE ?)::date AS day, sum(confirmed_amount) AS s, count(*) AS n FROM deposit_requests WHERE tenant_id = ? AND status = 'CONFIRMED' AND finalized_at > now() - interval '15 days' GROUP BY 1) x ON x.day = d.day
               LEFT JOIN (SELECT (finalized_at AT TIME ZONE ?)::date AS day, sum(amount) AS s, count(*) AS n FROM withdrawal_requests WHERE tenant_id = ? AND status IN ('CONFIRMED','EXCEPTION_RESOLVED_CREDIT_AGENT') AND finalized_at > now() - interval '15 days' GROUP BY 1) y ON y.day = d.day ORDER BY d.day",
-            [$tenant->timezone, $tenant->timezone, $tenant->timezone, $t, $tenant->timezone, $t]);
+            [$tenant->timezone, $tenant->timezone, $tenant->timezone, $t, $tenant->timezone, $t]));
         $settings = Settings::row();
         $agents = array_count_values(array_map(static fn (int $id): string => $presence->state($id, $settings), T::q('agents')->where('status', 'ACTIVE')->limit(2000)->pluck('id')->map(intval(...))->all()));
         $seesMoney = $this->access->has('settings.financial.view') || $this->access->has('agents.view_balance');
@@ -77,6 +79,12 @@ final class OfficeInsight
         return response()->json(['data' => ['today' => ['deposits' => (int) $today->dep_ok, 'deposit_amount' => $money($today->dep_sum), 'deposits_started' => (int) $today->dep_all, 'deposits_failed' => (int) $today->dep_bad, 'deposit_seconds' => $today->dep_time === null ? null : (int) $today->dep_time,
             'withdrawals' => (int) $today->wd_ok, 'withdrawal_amount' => $money($today->wd_sum), 'withdrawal_seconds' => $today->wd_time === null ? null : (int) $today->wd_time, 'agent_balances' => $seesMoney ? $money($today->balance) : null],
             'open' => array_map(intval(...), (array) $open), 'days' => $days, 'presence' => $agents, 'currency' => $cur, 'data_as_of' => Ref::iso(now()->toIso8601String())]]);
+    }
+
+    /** For showing only: the same answer for everybody in this company for some seconds. */
+    private static function shared(string $key, int $seconds, callable $read): mixed
+    {
+        return json_decode(Cache::remember('office:'.$key, $seconds, static fn (): string => json_encode($read(), JSON_THROW_ON_ERROR)), false, 32, JSON_THROW_ON_ERROR);
     }
 
     // ----- ranking and presence ------------------------------------------------------------------------------------

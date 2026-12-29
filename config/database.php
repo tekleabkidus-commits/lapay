@@ -46,6 +46,10 @@ return [
             'timezone' => 'UTC',
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // One trip to the database for each question instead of three (prepare, run, forget). Values still travel apart from the SQL.
+            // DB_PERSISTENT keeps the connection open between requests: a new one costs more than most answers. Every PHP worker then
+            // holds one, so switch it on only with a database that allows that many (see the deploy guide).
+            'options' => [PDO::PGSQL_ATTR_DISABLE_PREPARES => true, PDO::ATTR_PERSISTENT => (bool) env('DB_PERSISTENT', false)],
         ],
 
         // Table changes, partitions and capability certification.

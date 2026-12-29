@@ -29,9 +29,9 @@ final class Routing
         $rows = DB::select('SELECT a.id, a.withdrawal_method_ids,
               coalesce((SELECT o.effective_score FROM agent_ranking_overrides o WHERE o.tenant_id = a.tenant_id AND o.agent_id = a.id AND o.domain = ? AND o.expires_at_ranking_run = \'NEXT\' AND o.superseded_by IS NULL LIMIT 1),
                 (SELECT s.score FROM agent_ranking_snapshots s WHERE s.tenant_id = a.tenant_id AND s.agent_id = a.id AND s.domain = ? ORDER BY s.id DESC LIMIT 1)) AS score,
-              (SELECT count(*) FROM deposit_assignments x JOIN deposit_requests d ON d.id = x.deposit_id WHERE x.tenant_id = a.tenant_id AND x.agent_id = a.id
+              (SELECT count(*) FROM deposit_assignments x JOIN deposit_requests d ON d.id = x.deposit_id WHERE x.tenant_id = a.tenant_id AND d.tenant_id = a.tenant_id AND x.agent_id = a.id
                  AND d.status IN (\'AWAITING_PAYMENT\',\'PAYMENT_SUBMITTED\',\'PROVIDER_CREDIT_PENDING\',\'RECOVERY_PENDING\'))
-              + (SELECT count(*) FROM withdrawal_assignments y JOIN withdrawal_requests w ON w.id = y.withdrawal_id WHERE y.tenant_id = a.tenant_id AND y.agent_id = a.id
+              + (SELECT count(*) FROM withdrawal_assignments y JOIN withdrawal_requests w ON w.id = y.withdrawal_id WHERE y.tenant_id = a.tenant_id AND w.tenant_id = a.tenant_id AND y.agent_id = a.id
                  AND y.revoked_at IS NULL AND w.status IN (\'AGENT_ASSIGNED\',\'PROCESSING\')) AS open,
               extract(epoch FROM now() - greatest((SELECT max(assigned_at) FROM deposit_assignments WHERE tenant_id = a.tenant_id AND agent_id = a.id),
                  (SELECT max(assigned_at) FROM withdrawal_assignments WHERE tenant_id = a.tenant_id AND agent_id = a.id))) AS waited

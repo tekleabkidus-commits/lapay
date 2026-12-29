@@ -19,6 +19,24 @@ export const client = new QueryClient({
   },
 });
 
+/** Whether the server tells us about changes by itself. */
+export const pace = { live: false };
+/** Screens the server tells us about. While it does, asking by the clock is only a safety net. */
+const TOLD = /^\/(home|balance|deposits|withdrawals|manual-deposits|payment-searches|funding|approvals|accounts|agents|emergency)\b/;
+const often = (path: string | null, every?: number) => () => (every && pace.live && path && TOLD.test(path) ? Math.max(every, 60_000) : every ?? false);
+/** Settings and lists that work in progress never changes. */
+const STILL = /^\/(notifications\/preferences|settings|methods|branding|features|reasons|withdrawal-reasons|limits|routing|reports|push|telegram|people|manual-deposits\/form)\b/;
+let askedAt = 0;
+/** Everything on the screen was just read again, so the same news from another way needs no second round. */
+export const justAsked = () => Date.now() - askedAt < 3000;
+/** Something changed on the server. A screen nobody looks at only keeps count (and rings); it reads the rest when it is opened. */
+export function changed(hidden: boolean) {
+  askedAt = Date.now();
+  const still = (q: { queryKey: readonly unknown[] }) => STILL.test(String(q.queryKey[0]));
+  void client.invalidateQueries({ predicate: (q) => !still(q) && (!hidden || q.queryKey[0] === '/sync') });
+  if (hidden) void client.invalidateQueries({ predicate: (q) => !still(q) && q.queryKey[0] !== '/sync', refetchType: 'none' });
+}
+
 const bases: Record<Realm, string> = { agent: '/agent/v1', office: '/backoffice/v1', admin: '/saas/v1' };
 
 export function ApiProvider({ realm, children }: { realm: Realm; children: ReactNode }) {
@@ -38,7 +56,7 @@ export function useGet<T = any>(path: string | null, opt: { every?: number; keep
     queryKey: [path],
     enabled: path !== null,
     queryFn: ({ signal }) => call<T>('GET', base + path, undefined, { signal }),
-    refetchInterval: opt.every,
+    refetchInterval: often(path, opt.every),
     placeholderData: opt.keep ? (old) => old : undefined,
   });
 }
@@ -51,7 +69,7 @@ export function useList<T = Json>(path: string, opt: { every?: number } = {}) {
     initialPageParam: null,
     queryFn: ({ pageParam, signal }) => call('GET', base + path + (pageParam ? `${path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(pageParam as string)}` : ''), undefined, { signal, full: true }),
     getNextPageParam: (p) => p.meta.next_cursor,
-    refetchInterval: opt.every,
+    refetchInterval: often(path, opt.every),
     maxPages: 20,
   });
   return { ...q, rows: q.data?.pages.flatMap((p) => p.data) ?? [], meta: (q.data?.pages[0]?.meta ?? {}) as Json };

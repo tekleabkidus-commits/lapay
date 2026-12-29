@@ -14,19 +14,23 @@ final class SecurityHeaders
     {
         $response = $next($request);
         $h = $response->headers;
-        $h->set('X-Content-Type-Options', 'nosniff');
-        if (! $h->has('Referrer-Policy')) {
-            $h->set('Referrer-Policy', 'strict-origin-when-cross-origin');
-        }
-        $h->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-        if ($request->isSecure()) {
-            $h->set('Strict-Transport-Security', 'max-age=31536000');
+        foreach (self::always($request->isSecure()) as $name => $value) {
+            if ($name !== 'Referrer-Policy' || ! $h->has($name)) {
+                $h->set($name, $value);
+            }
         }
         if (! $h->has('Content-Security-Policy') && str_contains((string) $h->get('Content-Type'), 'text/html')) {
             $h->set('Content-Security-Policy', self::policy("'none'"));
         }
 
         return $response;
+    }
+
+    /** @return array<string, string> what every answer carries */
+    public static function always(bool $secure): array
+    {
+        return ['X-Content-Type-Options' => 'nosniff', 'Referrer-Policy' => 'strict-origin-when-cross-origin', 'Permissions-Policy' => 'camera=(), microphone=(), geolocation=()']
+            + ($secure ? ['Strict-Transport-Security' => 'max-age=31536000'] : []);
     }
 
     public static function policy(string $frameAncestors, string $frameSrc = "'none'", string $formAction = "'self'"): string

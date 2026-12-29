@@ -45,9 +45,10 @@ function php() {
   }
   return ms;
 }
-const spent = () => ({ php: php(), pg: Number(/usage_usec (\d+)/.exec(readFileSync(pgGroup + '/cpu.stat', 'utf8'))[1]) / 1000, sql: Number(psql('SELECT coalesce(sum(calls), 0) FROM pg_stat_statements')), conn: Number(psql("SELECT sessions FROM pg_stat_database WHERE datname = 'lapay'")) });
+const spent = () => ({ php: php(), pg: Number(/usage_usec (\d+)/.exec(readFileSync(pgGroup + '/cpu.stat', 'utf8'))[1]) / 1000, sql: Number(psql('SELECT coalesce(sum(calls), 0) FROM pg_stat_statements WHERE query NOT ILIKE \'deallocate%\'')), conn: Number(psql("SELECT sessions FROM pg_stat_database WHERE datname = 'lapay'")) });
 
 const rows = [];
+const wrong = [];
 /** `people` visitors, each asking again as soon as the answer is there. */
 async function measure(name, one, { n = people, per = 1 } = {}) {
   for (let i = 0; i < 40; i++) await one(i % n, true);
@@ -71,11 +72,51 @@ async function measure(name, one, { n = people, per = 1 } = {}) {
   const at = (q) => took[Math.floor(took.length * q)].toFixed(1);
   const row = { name, requests: c, 'per s': Math.round(c / wall * 1000), 'p50 ms': at(0.5), 'p95 ms': at(0.95), 'p99 ms': at(0.99), 'PHP cpu ms': ((after.php - before.php) / c).toFixed(2), 'DB cpu ms': ((after.pg - before.pg) / c).toFixed(2), 'SQL each': ((after.sql - before.sql) / c).toFixed(1), 'DB logins each': ((after.conn - before.conn) / c).toFixed(2), errors: Object.values(bad).reduce((a, b) => a + b, 0) };
   rows.push(row);
-  console.log(JSON.stringify(row), Object.entries(bad).slice(0, 3));
+  console.log(JSON.stringify(row));
+  wrong.push(...Object.entries(bad).slice(0, 2).map(([k, v]) => `${name}: ${v}x ${k}`));
 }
 
 const player = (token) => ({ headers: { Authorization: 'Bearer ' + token } });
 const staff = (cookie) => ({ headers: { Cookie: cookie, 'X-Requested-With': 'LalaPay' } });
+const signed = (s, method, path, body) => {
+  const raw = body === undefined ? '' : JSON.stringify(body);
+  const ts = String(Math.floor(Date.now() / 1000));
+  return ask(method, path, { body, headers: { 'X-LalaPay-Key-Id': s.key, 'X-LalaPay-Timestamp': ts, 'X-LalaPay-Signature': createHmac('sha256', s.secret).update([method, path, ts, createHash('sha256').update(raw).digest('hex')].join('\n')).digest('hex'), 'Idempotency-Key': randomUUID() } });
+};
+const etb = (amount) => ({ amount, currency: 'ETB' });
+
+// ----- the quick answer must be the same answer, and never an old one ----------------------------------------------------
+const must = (ok, what) => { if (!ok) { console.log('::error title=speed::' + what); process.exit(1); } };
+const quick = (r) => /^[0-9a-f]{32}$/.test(r.headers['x-correlation-id']);
+let quickly = 0;
+let looks = 0;
+await Promise.all(w.shops.map(async (s, i) => {
+  const post = (token, path, body) => ask('POST', '/checkout/v1' + path, { body, headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() } });
+  for (let n = 0; n < 12; n++) {
+    const { session } = JSON.parse((await signed(s, 'POST', '/v1/checkout-sessions', { direction: 'DEPOSIT', player: { provider_player_id: `T${i}-${n}` }, amount_policy: { type: 'FIXED', amount: etb('500.00') }, provider_intent_reference: `T${i}-${n}` })).text);
+    const d = JSON.parse((await post(session.token, '/deposits', { method: 'TELEBIRR' })).text).data;
+    // Several windows ask all the time while the payment changes.
+    let going = true;
+    const windows = Array.from({ length: 3 }, async () => { while (going) { const r = await ask('GET', '/checkout/v1/transaction', player(session.token)); looks++; quickly += quick(r); await new Promise((f) => setTimeout(f, 60)); } });
+    const look = async (want) => { const r = await ask('GET', '/checkout/v1/transaction', player(session.token)); must(want.includes(JSON.parse(r.text).data?.status), `after a change the player saw ${r.status} ${r.text.slice(0, 200)} and not ${want}`); return r; };
+    const a = await look(['AWAITING_PAYMENT']);
+    const b = await look(['AWAITING_PAYMENT']);
+    const plain = (r) => JSON.stringify({ ...JSON.parse(r.text).data, server_time: 0, poll_after: 0 });
+    must(plain(a) === plain(b), 'the quick answer is different: ' + a.text + ' / ' + b.text);
+    const names = (r) => Object.keys(r.headers).filter((h) => !['date', 'connection', 'transfer-encoding', 'keep-alive', 'content-length', 'server'].includes(h)).sort().join();
+    must(names(a) === names(b), 'the quick answer has other headers: ' + names(a) + ' / ' + names(b));
+    await post(session.token, '/deposits/payment', { reference: 'T' + randomUUID().slice(0, 18) });
+    await look(['PAYMENT_SUBMITTED']);
+    const c = await ask('POST', `/agent/v1/deposits/${d.reference}/confirm`, { body: { verified: true }, headers: { Cookie: s.agent, 'X-Requested-With': 'LalaPay', 'Idempotency-Key': randomUUID() } });
+    must(c.status === 200, 'confirm: ' + c.text);
+    await look(['PROCESSING', 'CONFIRMED']);
+    going = false;
+    await Promise.all(windows);
+  }
+}));
+wrong.push(`${looks} looks while 96 payments changed, ${quickly} of them quick, no old answer.`);
+must(!process.env.QUICK || quickly > 0, 'no quick answer at all');
+
 let turn = 0;
 await measure('player asks: how is my payment?', () => ask('GET', '/checkout/v1/transaction', player(w.players[turn++ % w.players.length])));
 await measure('player opens the page (data)', () => ask('GET', '/checkout/v1/session', player(w.openPages[turn++ % w.openPages.length])));
@@ -86,12 +127,6 @@ await measure('agent: I am here', () => ask('POST', '/agent/v1/presence', { ...s
 await measure('office: overview', () => ask('GET', '/backoffice/v1/dashboard', staff(w.staff[turn++ % w.staff.length])));
 await measure('office: list of deposits', () => ask('GET', '/backoffice/v1/deposits', staff(w.staff[turn++ % w.staff.length])));
 
-const signed = (s, method, path, body) => {
-  const raw = body === undefined ? '' : JSON.stringify(body);
-  const ts = String(Math.floor(Date.now() / 1000));
-  return ask(method, path, { body, headers: { 'X-LalaPay-Key-Id': s.key, 'X-LalaPay-Timestamp': ts, 'X-LalaPay-Signature': createHmac('sha256', s.secret).update([method, path, ts, createHash('sha256').update(raw).digest('hex')].join('\n')).digest('hex'), 'Idempotency-Key': randomUUID() } });
-};
-const etb = (amount) => ({ amount, currency: 'ETB' });
 let order = 0;
 const open = (s) => signed(s, 'POST', '/v1/checkout-sessions', { direction: 'DEPOSIT', player: { provider_player_id: 'N' + ++order }, amount_policy: { type: 'FIXED', amount: etb('500.00') }, provider_intent_reference: 'O' + order });
 await measure('betting site: new payment page', (i) => open(w.shops[i % w.shops.length]), { n: 8 });
@@ -131,5 +166,5 @@ const top = psql("SELECT round(total_exec_time::numeric) || ' ms, ' || calls || 
 const cols = ['name', 'requests', 'per s', 'p50 ms', 'p95 ms', 'p99 ms', 'PHP cpu ms', 'DB cpu ms', 'SQL each', 'DB logins each', 'errors'];
 const table = [`| ${cols.join(' | ')} |`, `|${cols.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${cols.map((c) => r[c] ?? '').join(' | ')} |`)].join('\n');
 writeFileSync('speed.md', table + '\n\n```\n' + top + '\n```\n');
-console.log('::notice title=speed::' + (table + '\n\n' + top).replaceAll('%', '%25').replaceAll('\n', '%0A'));
+console.log('::notice title=speed::' + (table + '\n\n' + wrong.join('\n') + '\n\n' + top).replaceAll('%', '%25').replaceAll('\n', '%0A'));
 process.exit(0);

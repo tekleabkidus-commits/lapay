@@ -6,7 +6,7 @@ import { Bell, Gate, Mark, Security, signOut } from '../shared/account';
 import type { Json } from '../shared/api';
 import { device, useActivity, useLive } from '../shared/live';
 import { Messages } from '../shared/parts';
-import { ApiProvider, client, useAction, useGet } from '../shared/query';
+import { ApiProvider, client, justAsked, useAction, useGet } from '../shared/query';
 import { ago, setServerTime } from '../shared/time';
 import { Button, Card, Note, Page, Toasts, cx, useTick } from '../shared/ui';
 import { word } from '../shared/words';
@@ -32,7 +32,7 @@ function App({ me }: { me: Json }) {
   // Something changed on the server that no live message told us about.
   useEffect(() => {
     if (!s) return;
-    if (stamp.current && stamp.current !== s.stamp) void client.invalidateQueries({ predicate: (q) => q.queryKey[0] !== '/sync' });
+    if (stamp.current && stamp.current !== s.stamp && !justAsked()) void client.invalidateQueries({ predicate: (q) => q.queryKey[0] !== '/sync' });
     stamp.current = s.stamp;
     const loud = (type: string) => prefs.data?.find((p) => p.type === type)?.channels.SOUND?.on ?? true;
     const b = before.current;
