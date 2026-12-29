@@ -6,6 +6,8 @@ return [
     'name' => env('BRAND_NAME', 'Lala Pay'),
     'demo' => (bool) env('LALAPAY_DEMO', false),
     'demo_key' => env('LALAPAY_DEMO_KEY'),
+    // Lets a monitoring service read /internal/health/deep and /internal/metrics.
+    'internal_key' => env('INTERNAL_KEY'),
 
     // Public addresses. Empty means "the same address as APP_URL"; set them when the real domain exists.
     'urls' => [

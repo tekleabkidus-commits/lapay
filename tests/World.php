@@ -132,6 +132,15 @@ final class World
         return $id;
     }
 
+    /** Switch a feature on for the company, and for one agent if it is allowed one by one. */
+    public function feature(string $key, ?int $agentId = null): void
+    {
+        DB::table('tenant_features')->updateOrInsert(['tenant_id' => $this->tenant, 'key' => $key], ['enabled' => 't', 'updated_by' => $this->staff['OWN']]);
+        if ($agentId !== null) {
+            DB::table('agent_feature_allowances')->updateOrInsert(['tenant_id' => $this->tenant, 'agent_id' => $agentId, 'key' => $key], ['enabled' => 't', 'granted_by' => $this->staff['OWN']]);
+        }
+    }
+
     public function online(int $agentId): void
     {
         app(Presence::class)->beat($agentId, 'device', true, true);

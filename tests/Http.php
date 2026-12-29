@@ -75,10 +75,10 @@ final class Http
     private static function cookie(World $w, Realm $realm, int $user, ?int $tenant, string $method, string $path, ?array $body, bool $fresh): TestResponse
     {
         Ctx::get()->begin($tenant, Actor::system());
-        $s = app(Sessions::class)->open($realm, $user, $tenant, true, 'test');
+        [$token] = app(Sessions::class)->open($realm, $user, $tenant, true, 'test');
         DB::table('user_sessions')->where(['user_realm' => $realm->value, 'user_id' => $user])->update(['step_up_at' => $fresh ? now() : null]);
 
-        return self::send($w, $method, $path, $body === null ? '' : (string) json_encode($body), ['X-Requested-With' => 'LalaPay', 'Idempotency-Key' => (string) Str::uuid()], [$realm->cookie() => $s['token']]);
+        return self::send($w, $method, $path, $body === null ? '' : (string) json_encode($body), ['X-Requested-With' => 'LalaPay', 'Idempotency-Key' => (string) Str::uuid()], [$realm->cookie() => $token]);
     }
 
     /**

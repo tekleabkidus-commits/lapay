@@ -7,6 +7,7 @@ use App\Kernel\Http\Correlate;
 use App\Kernel\Http\EdgeAddress;
 use App\Kernel\Http\Idempotent;
 use App\Kernel\Http\JsonOnly;
+use App\Kernel\Http\May;
 use App\Kernel\Http\SecurityHeaders;
 use App\Kernel\Http\SignedIn;
 use App\Kernel\Http\Throttle;
@@ -37,7 +38,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(EdgeAddress::class);
         $middleware->append([Correlate::class, SecurityHeaders::class]);
         $middleware->group('api-surface', [JsonOnly::class]);
-        $middleware->alias(['signed' => SignedIn::class, 'idem' => Idempotent::class, 'rate' => Throttle::class]);
+        $middleware->alias(['signed' => SignedIn::class, 'idem' => Idempotent::class, 'rate' => Throttle::class, 'may' => May::class]);
     })
     ->withExceptions(static function (Exceptions $exceptions): void {
         $exceptions->dontReport([DomainError::class]);

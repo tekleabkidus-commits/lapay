@@ -145,6 +145,14 @@ final class Withdrawals implements AppliesProviderResult
     }
 
     /** Flow 11: the agent paid and gives the bank reference. From here on only proof can change the outcome. */
+    /** A company can ask for a payment proof always, or only from a certain amount on. */
+    public static function proofRequired(object $w): bool
+    {
+        $from = Settings::row()->payout_proof_threshold;
+
+        return $from === null ? Features::on('withdrawal_payout_proof_required') : ! Money::db($w->amount, trim($w->currency))->lt(Money::db($from, trim($w->currency)));
+    }
+
     public function claimPayout(int $agentId, string $reference, int $version, string $payoutRef, ?int $proofFileId): object
     {
         $id = (int) T::byRef('withdrawal_requests', $reference)->id;
@@ -155,8 +163,7 @@ final class Withdrawals implements AppliesProviderResult
                 if ($w->status !== 'PROCESSING') {
                     throw $this->wrongState($w);
                 }
-                $threshold = Settings::row()->payout_proof_threshold;
-                if ($proofFileId === null && $threshold !== null && ! Money::db($w->amount, trim($w->currency))->lt(Money::db($threshold, trim($w->currency)))) {
+                if ($proofFileId === null && self::proofRequired($w)) {
                     throw DomainError::validation(['proof_upload_id' => 'REQUIRED']);
                 }
                 $this->claim($w, $payoutRef, ['payout_proof_file_id' => $proofFileId], ['agent_id' => $agentId]);

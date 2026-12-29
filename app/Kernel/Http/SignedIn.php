@@ -30,6 +30,9 @@ final class SignedIn
         if ($mode === 'full' && $session->mfa_passed_at === null && $session->impersonated_by === null && $this->needsMfa($realm, $session)) {
             throw new DomainError('MFA_ENROLMENT_REQUIRED');
         }
+        if ($session->impersonated_by !== null && ! $request->isMethodSafe()) {
+            throw DomainError::because('FORBIDDEN', 'You are only looking. Nothing can be changed while you view a company as somebody else.');
+        }
         $tenantId = $session->tenant_id === null ? null : (int) $session->tenant_id;
         Ctx::get()->begin($tenantId, new Actor($realm->value, (int) $session->user_id, (int) $session->id,
             $session->impersonated_by === null ? null : (int) $session->impersonated_by));
