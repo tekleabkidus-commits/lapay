@@ -73,7 +73,7 @@ final class OfficeInsight
               LEFT JOIN (SELECT (finalized_at AT TIME ZONE ?)::date AS day, sum(amount) AS s, count(*) AS n FROM withdrawal_requests WHERE tenant_id = ? AND status IN ('CONFIRMED','EXCEPTION_RESOLVED_CREDIT_AGENT') AND finalized_at > now() - interval '15 days' GROUP BY 1) y ON y.day = d.day ORDER BY d.day",
             [$tenant->timezone, $tenant->timezone, $tenant->timezone, $t, $tenant->timezone, $t]));
         $settings = Settings::row();
-        $agents = array_count_values(array_map(static fn (int $id): string => $presence->state($id, $settings), T::q('agents')->where('status', 'ACTIVE')->limit(2000)->pluck('id')->map(intval(...))->all()));
+        $agents = array_count_values($presence->states(array_map(intval(...), T::q('agents')->where('status', 'ACTIVE')->limit(2000)->pluck('id')->all()), $settings));
         $seesMoney = $this->access->has('settings.financial.view') || $this->access->has('agents.view_balance');
 
         return response()->json(['data' => ['today' => ['deposits' => (int) $today->dep_ok, 'deposit_amount' => $money($today->dep_sum), 'deposits_started' => (int) $today->dep_all, 'deposits_failed' => (int) $today->dep_bad, 'deposit_seconds' => $today->dep_time === null ? null : (int) $today->dep_time,

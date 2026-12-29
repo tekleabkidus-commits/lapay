@@ -46,14 +46,39 @@ final class Presence
 
     public function state(int $agentId, ?object $settings = null): string
     {
+        return $this->states([$agentId], $settings)[$agentId];
+    }
+
+    /**
+     * Many agents with one question.
+     *
+     * @param  list<int>  $agentIds
+     * @return array<int, string>
+     */
+    public function states(array $agentIds, ?object $settings = null): array
+    {
+        if ($agentIds === []) {
+            return [];
+        }
         try {
-            $p = $this->read($agentId);
+            $kept = $this->store()->many(array_map($this->key(...), $agentIds));
         } catch (\Throwable $e) {
             report($e);
 
-            return 'OFFLINE';
+            return array_fill_keys($agentIds, 'OFFLINE');
         }
         $s = $settings ?? Settings::row();
+        $out = [];
+        foreach ($agentIds as $id) {
+            $out[$id] = $this->stateOf($kept[$this->key($id)] ?? ['devices' => []], $s);
+        }
+
+        return $out;
+    }
+
+    /** @param array{devices: array<string, array{beat: int, visible: bool, interaction: int, beats: int}>, busy?: bool, seen?: int} $p */
+    private function stateOf(array $p, object $s): string
+    {
         $now = time();
         if ($p['devices'] !== [] && ! ($p['busy'] ?? false) && OpenDemo::on() && $now - max(array_column($p['devices'], 'beat')) < OpenDemo::AT_WORK_SECONDS) {
             return 'ACTIVE';
@@ -76,10 +101,19 @@ final class Presence
     /** May this agent receive something new? ACTIVE always, IDLE only if the company switched that on, anything else never. */
     public function routable(int $agentId, ?object $settings = null): bool
     {
-        $s = $settings ?? Settings::row();
-        $state = $this->state($agentId, $s);
+        return $this->whoIsRoutable([$agentId], $settings) !== [];
+    }
 
-        return $state === 'ACTIVE' || ($state === 'IDLE' && $s->route_to_idle_agents);
+    /**
+     * @param  list<int>  $agentIds
+     * @return list<int> those who may receive something new
+     */
+    public function whoIsRoutable(array $agentIds, ?object $settings = null): array
+    {
+        $s = $settings ?? Settings::row();
+        $states = $this->states($agentIds, $s);
+
+        return array_values(array_filter($agentIds, static fn (int $id): bool => $states[$id] === 'ACTIVE' || ($states[$id] === 'IDLE' && $s->route_to_idle_agents)));
     }
 
     public function lastSeen(int $agentId): ?int

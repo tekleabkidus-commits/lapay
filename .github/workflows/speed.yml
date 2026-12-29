@@ -96,7 +96,7 @@ jobs:
           php artisan horizon > horizon.log 2>&1 &
           php artisan schedule:work > clock.log 2>&1 &
           vmstat 15 > vmstat.log &
-          BASE=http://127.0.0.1:8080 LOAD_TEST_HOST=127.0.0.1 TARGET=${TARGET:-15000} RAMP=360 HOLD=180 SPIKE=1.5 SPIKE_SECONDS=30 FINISH=270 node tests/load/players.mjs world.json || code=$?
+          BASE=http://127.0.0.1:8080 LOAD_TEST_HOST=127.0.0.1 TARGET=${TARGET:-22000} RAMP=360 HOLD=180 SPIKE=1.5 SPIKE_SECONDS=30 FINISH=450 EACH=44 node tests/load/players.mjs world.json || code=$?
           ps -eo comm,cputimes --no-headers | awk '{ s[$1] += $2 } END { for (c in s) if (s[c] > 5) print "processor seconds, " c ": " s[c] }' > cpu.log
           sleep 20
           php artisan lalapay:doctor | grep -E '^ *(OK|WARNING|PROBLEM)? *(money|queue|clock)|money' || true

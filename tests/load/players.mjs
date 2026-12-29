@@ -82,7 +82,7 @@ async function player() {
     if (opened.status !== 201) return;
     const token = opened.data.session.token;
     const mine = { Authorization: 'Bearer ' + token };
-    const send = (p, b) => { const key = randomUUID(); return ask('player sends', 'POST', '/checkout/v1' + p, { from, body: b, headers: { ...mine, 'Idempotency-Key': key } }); };
+    const send = (p, b) => { const key = randomUUID(); return ask(p === '/deposits' ? 'player chooses a bank' : 'player says: I paid', 'POST', '/checkout/v1' + p, { from, body: b, headers: { ...mine, 'Idempotency-Key': key } }); };
     await ask('page', 'GET', '/checkout/' + w.slug, { from });
     await ask('player opens the page', 'GET', '/checkout/v1/session', { from, headers: mine });
     await sleep(between(3, 12) / hurry);
@@ -157,7 +157,7 @@ for (const c of w.staff) void office(c);
 
 // Players come as in real life, whether the servers keep up or not. One player causes about EACH requests over several minutes, so
 // they come at full speed in the first half of the ramp; the second half fills the waiting rooms. Later EACH is corrected slowly.
-let each = Number(env.EACH ?? 36);
+let each = Number(env.EACH ?? 44);
 let due = 0;
 let came = 0;
 const minutes = [];
@@ -184,7 +184,7 @@ const clock = setInterval(() => {
 await sleep(ramp + hold + spikeFor);
 closing = true;
 // Whoever is still waiting may finish.
-for (let i = 0; i < Number(env.FINISH ?? 300) && result.open > 0; i++) await sleep(1);
+for (let i = 0; i < Number(env.FINISH ?? 480) && result.open > 0; i++) await sleep(1);
 report();
 
 function report() {

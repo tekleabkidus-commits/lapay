@@ -39,7 +39,13 @@ final class EmergencyGate
 
     public function agentStopped(int $agentId): bool
     {
-        return DB::table('emergency_controls')->where('tenant_id', Ctx::tenant())->where(['scope_kind' => 'AGENT', 'agent_id' => $agentId, 'status' => 'ACTIVE'])
-            ->whereRaw('(auto_expires_at IS NULL OR auto_expires_at > now())')->exists();
+        return in_array($agentId, $this->stoppedAgents(), true);
+    }
+
+    /** @return list<int> */
+    public function stoppedAgents(): array
+    {
+        return array_map(intval(...), DB::table('emergency_controls')->where('tenant_id', Ctx::tenant())->where(['scope_kind' => 'AGENT', 'status' => 'ACTIVE'])
+            ->whereRaw('(auto_expires_at IS NULL OR auto_expires_at > now())')->pluck('agent_id')->all());
     }
 }

@@ -11,7 +11,9 @@ use App\Modules\Deposits\Deposits;
 use App\Modules\Limits\Limits;
 use App\Modules\Notify\Messages;
 use App\Modules\Notify\Notifier;
+use App\Modules\Presence\Presence;
 use App\Modules\Realtime\Realtime;
+use App\Modules\Routing\Routing;
 use App\Modules\Tenancy\Methods;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -157,4 +159,25 @@ it('tells the people about every event that has a message for them', function ()
     foreach (['deposit.assigned', 'deposit.confirmed', 'deposit.provider_credit_pending'] as $quiet) {
         expect(array_column(app(EventMap::class)->handlersFor($quiet), 0))->toContain(Realtime::class)->not->toContain(Notifier::class);
     }
+});
+
+it('chooses among many agents with a few questions, and never one who is away', function (): void {
+    $w = World::make();
+    $w->enter();
+    $few = $w->agent();
+    $method = (int) Methods::byCode('TELEBIRR')->id;
+    [$one, $list] = asked(static fn (): array => app(Routing::class)->candidates('DEPOSIT', $method, 'DP-FIRST'));
+    expect($list)->toBe([$few]);
+    $agents = [$few];
+    for ($i = 0; $i < 45; $i++) {
+        $agents[] = $w->agent();
+    }
+    [$many, $list] = asked(static fn (): array => app(Routing::class)->candidates('DEPOSIT', $method, 'DP-SECOND'));
+    expect(count($many))->toBe(count($one))->and($list)->not->toBeEmpty()->and(array_diff($list, $agents))->toBe([]);
+    [$again, $same] = asked(static fn (): array => app(Routing::class)->candidates('DEPOSIT', $method, 'DP-SECOND'));
+    expect($same)->toBe($list)->and(count($again))->toBeLessThan(count($many));
+
+    // The shared numbers never bring back somebody who left a moment ago.
+    app(Presence::class)->forget($list[0]);
+    expect(app(Routing::class)->candidates('DEPOSIT', $method, 'DP-SECOND'))->not->toContain($list[0])->not->toBeEmpty();
 });
