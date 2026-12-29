@@ -51,7 +51,7 @@ final class Lifecycle implements EventHandler
     public function set(object $agent, string $to, string $reason, ?Actor $actor = null, ?string $prior = null): void
     {
         $from = $agent->status;
-        T::q('agents')->where('id', $agent->id)->update(['status' => $to, 'prior_status' => $to === 'RISK_FROZEN' ? $from : $prior, 'updated_at' => DB::raw('now()')]);
+        T::q('agents')->where('id', $agent->id)->update(['status' => $to, 'prior_status' => $prior ?? ($to === 'RISK_FROZEN' ? $from : null), 'updated_at' => DB::raw('now()')]);
         Trail::audit('agent.status_changed', 'agents', (int) $agent->id, ['status' => $from], ['status' => $to], $reason);
         Outbox::emit('agent.status_changed', 'AGENT', (int) $agent->id, ['from' => $from, 'to' => $to], (int) $agent->version + 1);
     }
@@ -66,7 +66,7 @@ final class Lifecycle implements EventHandler
             if ($agent->status !== 'RISK_FROZEN') {
                 throw DomainError::because('INVALID_STATE_TRANSITION', null, ['status' => $agent->status]);
             }
-            $open = DB::table('pending_reversals as p')->join('agent_float_accounts as a', 'a.id', '=', 'p.float_account_id')->where('p.tenant_id', Ctx::tenant())->where('a.agent_id', $id)->where('p.status', 'OUTSTANDING')->count();
+            $open = self::debts($id);
             if ($open > 0) {
                 throw DomainError::because('INVALID_STATE_TRANSITION', 'This agent still owes money.', ['outstanding' => $open]);
             }
@@ -74,6 +74,11 @@ final class Lifecycle implements EventHandler
 
             return T::find('agents', $id);
         });
+    }
+
+    private static function debts(int $agentId): int
+    {
+        return DB::table('pending_reversals as p')->join('agent_float_accounts as a', 'a.id', '=', 'p.float_account_id')->where('p.tenant_id', Ctx::tenant())->where('a.agent_id', $agentId)->where('p.status', 'OUTSTANDING')->count();
     }
 
     /** Platform admins only. The agent comes back as SUSPENDED; the company decides about ACTIVE. */
@@ -86,7 +91,8 @@ final class Lifecycle implements EventHandler
             if ($agent->status !== 'BLOCKED' || Ctx::actor()->realm !== 'SAAS') {
                 throw DomainError::because('INVALID_STATE_TRANSITION', null, ['status' => $agent->status]);
             }
-            $this->set($agent, 'SUSPENDED', $reason);
+            // Who still owes money stays frozen, so that the next credit pays the debt first.
+            self::debts($id) > 0 ? $this->set($agent, 'RISK_FROZEN', $reason, null, 'SUSPENDED') : $this->set($agent, 'SUSPENDED', $reason);
 
             return T::find('agents', $id);
         });

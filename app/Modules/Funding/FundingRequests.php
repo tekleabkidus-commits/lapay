@@ -46,6 +46,15 @@ final class FundingRequests
             if (T::q('float_funding_requests')->where(['agent_id' => $agentId, 'kind' => $kind])->whereIn('status', ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED'])->exists()) {
                 throw DomainError::because('INVALID_STATE_TRANSITION', 'You already have an open request of this kind.');
             }
+            $digest = $kind === 'TOPUP' ? preg_replace('/[^A-Z0-9]/', '', mb_strtoupper((string) $bankRef)) : '';
+            if ($digest !== '') {
+                Tx::advisory(Ctx::tenant().':topup-ref:'.$digest);
+                $used = T::q('float_funding_requests')->where('kind', 'TOPUP')->whereIn('status', ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'EXECUTED'])
+                    ->whereRaw("regexp_replace(upper(agent_bank_ref), '[^A-Z0-9]', '', 'g') = ?", [$digest])->exists();
+                if ($used) {
+                    throw DomainError::validation(['bank_reference' => 'TAKEN']);
+                }
+            }
             $sla = (int) Settings::row()->funding_request_review_sla_seconds;
             $id = T::insert('float_funding_requests', ['reference' => Ref::make('FR'), 'agent_id' => $agentId, 'kind' => $kind, 'amount' => $amount->amount, 'currency' => $amount->currency,
                 'agent_bank_ref' => $bankRef, 'proof_file_id' => $proofFileId, 'payload_hash' => self::hash($agentId, $kind, $amount), 'review_sla_at' => DB::raw("now() + interval '$sla seconds'")]);
@@ -147,7 +156,7 @@ final class FundingRequests
         Tx::run(static function () use ($approvalId): void {
             $r = T::q('float_funding_requests')->where('dual_approval_request_id', $approvalId)->lockForUpdate()->first();
             if ($r !== null && $r->status === 'APPROVED') {
-                Machine::move('FUNDING_REQUEST', $r, 'UNDER_REVIEW', ['decided_by' => null, 'decided_at' => null, 'reviewer_id' => null, 'dual_approval_request_id' => null], 'second approval did not happen', ['agent_id' => (int) $r->agent_id]);
+                Machine::move('FUNDING_REQUEST', $r, 'UNDER_REVIEW', ['decided_by' => null, 'decided_at' => null, 'dual_approval_request_id' => null], 'second approval did not happen', ['agent_id' => (int) $r->agent_id]);
             }
         });
     }

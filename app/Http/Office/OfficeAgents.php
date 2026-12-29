@@ -84,7 +84,9 @@ final class OfficeAgents
         $in = In::take($request, ['resource_version' => 'required|integer', 'name' => 'nullable|string|min:2|max:120', 'email' => 'nullable|email|max:200', 'phone' => 'nullable|string|max:30', 'login' => 'nullable|string|min:3|max:60', 'withdrawal_methods' => 'nullable|array|max:50', 'withdrawal_methods.*' => 'string|max:40']);
         $a = $admin->edit($ref, $in, (int) $in['resource_version']);
 
-        return response()->json(['data' => ['ref' => $a->public_ref, 'resource_version' => (int) $a->version]]);
+        $approval = $admin->askEmail($ref, $in['email']);
+
+        return response()->json(['data' => ['ref' => $a->public_ref, 'resource_version' => (int) $a->version] + ($approval === null ? [] : ['approval' => Approvals::wire($approval)])]);
     }
 
     public function status(Request $request, Lifecycle $lifecycle, string $ref): JsonResponse

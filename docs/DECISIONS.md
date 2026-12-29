@@ -52,6 +52,11 @@ Order when two documents disagree: corrections, then specification, then the res
 - Players can cancel as often as they want unless the company sets a limit.
 - The owner can give any right; others only rights they have themselves. One owner must always stay.
 - Lala Pay people can look into an office for 30 minutes and change nothing. The company sees this in its history.
+- A new email for a working agent needs two people, because password links go there. The old address gets a message.
+- Reversing a balance entry always needs two people.
+- One bank transfer can be used for one top-up only.
+- An agent who is unblocked but still owes money stays frozen until the debt is paid.
+- When the betting site took the balance back, a frozen withdrawal cannot go to another agent.
 - Stopping one bank or everybody needs two people of Lala Pay. What Lala Pay stopped, only Lala Pay starts again.
 
 **Technical**

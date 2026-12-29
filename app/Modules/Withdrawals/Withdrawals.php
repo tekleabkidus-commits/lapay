@@ -283,13 +283,20 @@ final class Withdrawals implements AppliesProviderResult
         if ($w->status !== 'FROZEN_FOR_REVIEW') {
             throw $this->wrongState($w);
         }
+        $gone = $w->freeze_cause === 'PROVIDER_HOLD_REVOKED';
+        if ($gone && $verdict === 'UNPAID_REDIRECT') {
+            throw DomainError::because('INVALID_STATE_TRANSITION', 'The betting site took the balance back, so no other agent may pay. Cancel it.', ['status' => $w->status]);
+        }
         $approval->consume();
         if ($verdict === 'PAID') {
             $this->claim($w, (string) $payoutRef, ['resolved_by_staff' => true], ['agent_id' => $this->agentOf($w)]);
         } elseif ($verdict === 'UNPAID_REDIRECT') {
             $this->redirect($w, Reasons::current('AGENT_UNAVAILABLE_SYSTEM'), 'STAFF', true, 'VERIFIED_UNPAID', null, ['resolved_by_staff' => true]);
         } else {
-            $this->beginCancel($w, Reasons::current('ROUTING_EXHAUSTED'), 'STAFF', true, null, 'verified unpaid', ['resolved_by_staff' => true]);
+            $this->beginCancel($w, Reasons::current('ROUTING_EXHAUSTED'), 'STAFF', true, null, 'verified unpaid', ['resolved_by_staff' => true], ! $gone);
+            if ($gone) {
+                Machine::move('WITHDRAWAL', $w, 'CANCELLED', [], 'hold revoked by the betting site');
+            }
         }
 
         return $w;
@@ -355,6 +362,10 @@ final class Withdrawals implements AppliesProviderResult
                 Machine::move('WITHDRAWAL', $w, 'CANCELLED', ['provider_finality_ref' => $eventRef], 'hold revoked by the betting site', [], $system);
             } elseif ($w->status === 'PROCESSING') {
                 $this->freeze($id, 'PROVIDER_HOLD_REVOKED');
+            } elseif ($w->status === 'FROZEN_FOR_REVIEW') {
+                T::q('withdrawal_requests')->where('id', $id)->update(['freeze_cause' => 'PROVIDER_HOLD_REVOKED', 'updated_at' => DB::raw('now()')]);
+                Trail::audit('withdrawal.hold_revoked', 'withdrawal_requests', $id, ['freeze_cause' => $w->freeze_cause], ['event' => $eventRef]);
+                Alerts::raise('P1', 'hold_revoked_while_frozen', $w->reference, 'The betting site took back a hold while people check the payment.', ['reference' => $w->reference]);
             } elseif (in_array($w->status, ['PAYOUT_CLAIMED', 'PROVIDER_CONFIRM_PENDING', 'RECOVERY_PENDING'], true)) {
                 Alerts::raise('P1', 'hold_revoked_after_payout', $w->reference, 'The betting site took back a hold after the agent paid.', ['reference' => $w->reference]);
             }

@@ -50,16 +50,16 @@ final class Idempotent
         try {
             $response = $next($request);
         } catch (\Throwable $e) {
-            // Refusals that a repeat could change are not remembered.
-            if ($e instanceof DomainError && ! $e->retryable() && $e->status() < 500 && ! in_array($e->status(), [401, 403], true)) {
-                $this->remember((int) $claimed->id, $e->status(), $e->envelope(Ctx::correlation()));
-            } else {
-                DB::table('idempotency_records')->where('id', $claimed->id)->delete();
-            }
+            DB::table('idempotency_records')->where('id', $claimed->id)->delete();
             throw $e;
         }
-        if ($response->getStatusCode() < 500) {
-            $this->remember((int) $claimed->id, $response->getStatusCode(), json_decode((string) $response->getContent(), true));
+        // Errors of the controller arrive here as finished answers. A refusal that a repeat could change is not remembered.
+        $status = $response->getStatusCode();
+        $body = json_decode((string) $response->getContent(), true);
+        if ($status >= 500 || in_array($status, [401, 403, 429], true) || ($status >= 400 && ($body['retryable'] ?? false) === true)) {
+            DB::table('idempotency_records')->where('id', $claimed->id)->delete();
+        } else {
+            $this->remember((int) $claimed->id, $status, $body);
         }
 
         return $response;

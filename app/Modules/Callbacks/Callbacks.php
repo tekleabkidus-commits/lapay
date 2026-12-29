@@ -94,7 +94,7 @@ final class Callbacks implements EventHandler
         }
         [$kind, $x] = $row;
         $amount = $data['amount'] ?? null;
-        $expected = Money::db($kind === 'DEPOSIT' ? ($x->confirmed_amount ?? $x->requested_amount) : $x->amount, trim($x->currency));
+        $expected = Money::db($kind === 'DEPOSIT' ? ($x->confirmed_amount ?? $this->askedToCredit($x)) : $x->amount, trim($x->currency));
         $given = is_array($amount) ? ($amount['amount'] ?? null) : $amount;
         if (($data['currency'] ?? $amount['currency'] ?? trim($x->currency)) !== trim($x->currency) || ! is_string($given) || $given !== $expected->amount) {
             return 'MISMATCH';
@@ -151,6 +151,14 @@ final class Callbacks implements EventHandler
 
             return 'APPLIED';
         });
+    }
+
+    /** The agent may have confirmed another amount than the player asked for; the betting site was asked to credit that one. */
+    private function askedToCredit(object $d): string
+    {
+        $request = T::q('provider_operations')->where(['transaction_ref' => $d->reference, 'operation_type' => 'creditPlayer'])->orderByDesc('id')->value('request');
+
+        return $request === null ? $d->requested_amount : T::json($request)['amount'];
     }
 
     /** @return array{string, object}|null */

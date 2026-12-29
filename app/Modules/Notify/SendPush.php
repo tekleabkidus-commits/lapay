@@ -6,6 +6,7 @@ namespace App\Modules\Notify;
 
 use App\Kernel\Tenancy\Ctx;
 use App\Kernel\Tenancy\T;
+use App\Modules\Webhooks\SafeHttp;
 use GuzzleHttp\Client;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -36,7 +37,16 @@ final class SendPush implements ShouldQueue
             if ($s === null) {
                 return;
             }
-            $push = new WebPush(['VAPID' => ['subject' => $k['subject'], 'publicKey' => $k['public'], 'privateKey' => $k['private']]], [], app(Client::class, ['config' => ['timeout' => 10, 'allow_redirects' => false]]), logger: Log::getLogger());
+            // The phone gave this address, so it may only lead to a public server.
+            $host = (string) parse_url($s->endpoint, PHP_URL_HOST);
+            $port = (int) (parse_url($s->endpoint, PHP_URL_PORT) ?: 443);
+            $ip = SafeHttp::publicAddress($host);
+            if ($ip === null) {
+                Log::warning('A phone address does not lead to a public server.', ['subscription' => $s->id]);
+
+                return;
+            }
+            $push = new WebPush(['VAPID' => ['subject' => $k['subject'], 'publicKey' => $k['public'], 'privateKey' => $k['private']]], [], app(Client::class, ['config' => ['timeout' => 10, 'allow_redirects' => false, 'curl' => [CURLOPT_RESOLVE => ["$host:$port:$ip"]]]]), logger: Log::getLogger());
             $report = $push->sendOneNotification(Subscription::create(['endpoint' => $s->endpoint, 'keys' => ['p256dh' => $s->p256dh, 'auth' => $s->auth_token]]),
                 (string) json_encode(['title' => $this->message['title'], 'body' => $this->message['body'], 'link' => $this->message['link'], 'tag' => $this->eventId]), ['TTL' => 600, 'urgency' => 'high']);
             if ($report->isSubscriptionExpired()) {

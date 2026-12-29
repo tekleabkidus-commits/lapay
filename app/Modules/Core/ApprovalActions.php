@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Core;
 
 use App\Kernel\Money\Money;
+use App\Modules\Agents\AgentAdmin;
 use App\Modules\Approvals\Approval;
 use App\Modules\Approvals\Approvals;
 use App\Modules\Deposits\Deposits;
@@ -28,6 +29,7 @@ final class ApprovalActions
         });
         $a->register('FROZEN_EXIT', /** @param array<string, mixed> $p */ static fn (array $p, Approval $x) => app(Withdrawals::class)->resolveFrozen((int) $p['withdrawal_id'], $p['verdict'], $p['payout_reference'], $x));
         $a->register('POST_PAYOUT_EXCEPTION', /** @param array<string, mixed> $p */ static fn (array $p, Approval $x) => app(Withdrawals::class)->resolveException((int) $p['withdrawal_id'], $p['verdict'], $x));
+        $a->register('AGENT_EMAIL_CHANGE', /** @param array<string, mixed> $p */ static fn (array $p, Approval $x) => app(AgentAdmin::class)->changeEmail($p, $x));
         $a->register('EMERGENCY_ACTIVATE', /** @param array<string, mixed> $p */ static fn (array $p, Approval $x) => app(Emergency::class)->activate($p['control'], $x));
     }
 }

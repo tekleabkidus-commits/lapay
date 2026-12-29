@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Webhooks;
 
 use Illuminate\Support\Facades\Http;
+use Symfony\Component\HttpFoundation\IpUtils;
 
 /** Posts to an address a customer typed in. It can never be used to reach our own network. */
 final class SafeHttp
@@ -39,11 +40,18 @@ final class SafeHttp
         }
         $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (gethostbynamel($host) ?: []);
         foreach ($ips as $ip) {
-            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false || str_starts_with($ip, '100.64.')) {
+            if (! self::isPublic($ip)) {
                 return null;
             }
         }
 
         return $ips[0] ?? null;
+    }
+
+    public static function isPublic(string $ip): bool
+    {
+        // PHP does not count shared, test and multicast addresses as reserved.
+        return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false
+            && ! IpUtils::checkIp($ip, ['100.64.0.0/10', '192.0.0.0/24', '198.18.0.0/15', '224.0.0.0/4']);
     }
 }

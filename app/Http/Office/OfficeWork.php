@@ -96,7 +96,7 @@ final class OfficeWork
         $entry = T::q('agent_float_ledger_entries')->where('transaction_reference', $ref)->whereIn('entry_type', ['DEPOSIT_DEBIT', 'MANUAL_DEPOSIT_DEBIT'])->value('id') ?? throw DomainError::notFound();
         $r = $ledger->reverse((int) $entry, 'recredit:'.$ref, $in['reason'], Files::evidence($in['evidence']));
 
-        return isset($r['approval']) ? response()->json(['data' => ['approval' => Approvals::wire($r['approval'])]], 202) : response()->json(['data' => ['done' => true]]);
+        return response()->json(['data' => ['approval' => Approvals::wire($r['approval'])]], 202);
     }
 
     public function manuals(Request $request): JsonResponse
@@ -158,6 +158,9 @@ final class OfficeWork
         $w = T::byRef('withdrawal_requests', $ref);
         if ($w->status !== 'FROZEN_FOR_REVIEW') {
             throw DomainError::because('INVALID_STATE_TRANSITION', null, ['status' => $w->status]);
+        }
+        if ($in['verdict'] === 'UNPAID_REDIRECT' && $w->freeze_cause === 'PROVIDER_HOLD_REVOKED') {
+            throw DomainError::because('INVALID_STATE_TRANSITION', 'The betting site took the balance back, so no other agent may pay. Cancel it.', ['status' => $w->status]);
         }
         $a = $approvals->request('FROZEN_EXIT', $permission, 'withdrawal_request', (int) $w->id, $ref, ['withdrawal_id' => (int) $w->id, 'verdict' => $in['verdict'], 'payout_reference' => $in['payout_reference']], $in['reason'], Files::evidence($in['evidence']));
 

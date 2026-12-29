@@ -140,7 +140,7 @@ final class Deposits implements AppliesProviderResult
 
         return Tx::run(function () use ($id, $amount, $byAgentId, $approval, $staff): object {
             if ($staff) {
-                Tx::advisory(Ctx::tenant().':on-behalf:'.Ctx::actor()->id);
+                Tx::advisory(Ctx::tenant().':on-behalf'); // the daily amount counts for the whole company
             }
             $d = T::lock('deposit_requests', $id);
             $agentId = $this->agentOf($id);

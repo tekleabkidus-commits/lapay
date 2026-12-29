@@ -210,7 +210,7 @@ export function Withdrawal({ reference }: { reference: string }) {
               <p className="mb-3">Each answer needs a second person.</p>
               <div className="flex flex-wrap gap-2">
                 {can('withdrawals.resolve_frozen_paid') && <Button disabled={pending} onClick={() => frozen('The player was paid', 'The agent gets the amount on the balance when the betting site confirms.', 'PAID', [{ name: 'payout_reference', label: 'Bank transaction number', required: true }])}>Yes, paid</Button>}
-                {can('withdrawals.resolve_frozen_unpaid_redirect') && <Button kind="plain" disabled={pending} onClick={() => frozen('Not paid: another agent pays', 'If the player WAS paid, the player gets the money twice. Be sure.', 'UNPAID_REDIRECT')}>No. Give to another agent</Button>}
+                {can('withdrawals.resolve_frozen_unpaid_redirect') && w.freeze_cause !== 'PROVIDER_HOLD_REVOKED' && <Button kind="plain" disabled={pending} onClick={() => frozen('Not paid: another agent pays', 'If the player WAS paid, the player gets the money twice. Be sure.', 'UNPAID_REDIRECT')}>No. Give to another agent</Button>}
                 {can('withdrawals.resolve_frozen_unpaid_cancel') && <Button kind="plain" disabled={pending} onClick={() => frozen('Not paid: cancel', 'The player gets the balance back on the betting site. If the player WAS paid, the player gets the money twice. Be sure.', 'UNPAID_CANCEL')}>No. Cancel it</Button>}
               </div>
             </Card>

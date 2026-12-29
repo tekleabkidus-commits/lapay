@@ -10,13 +10,17 @@ use App\Kernel\Financial\Tx;
 use App\Kernel\Support\Ref;
 use App\Kernel\Tenancy\Ctx;
 use App\Kernel\Tenancy\T;
+use App\Modules\Approvals\Approval;
+use App\Modules\Approvals\Approvals;
 use App\Modules\FloatLedger\FloatLedger;
 use App\Modules\Identity\Auth;
+use App\Modules\Identity\EmailChanged;
 use App\Modules\Identity\Realm;
 use App\Modules\Tenancy\Methods;
 use App\Modules\Tenancy\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 /** Opening agents, changing their details and their place under another agent. */
@@ -51,9 +55,11 @@ final class AgentAdmin
     /** @param array<string, mixed> $in */
     public function edit(string $ref, array $in, int $version): object
     {
+        // Who controls the email controls the account, so a new one for a working agent needs a second person (changeEmail).
+
         $agent = T::byRef('agents', $ref, 'public_ref');
         $cred = T::q('agent_credentials')->where('agent_id', $agent->id)->first();
-        $email = isset($in['email']) ? mb_strtolower(trim($in['email'])) : $cred->email;
+        $email = isset($in['email']) && $agent->status === 'PENDING' ? mb_strtolower(trim($in['email'])) : $cred->email;
         $login = isset($in['login']) ? trim($in['login']) : $cred->login_identifier;
         $this->unique($email, $login, (int) $agent->id);
 
@@ -68,10 +74,43 @@ final class AgentAdmin
             }
             T::q('agents')->where('id', $now->id)->update($set + ['updated_at' => DB::raw('now()')]);
             T::q('agent_credentials')->where('id', $cred->id)->update(['email' => $email, 'login_identifier' => $login, 'updated_at' => DB::raw('now()')]);
-            Trail::audit('agent.edited', 'agents', (int) $now->id, ['name' => $now->display_name, 'phone' => $now->phone, 'login' => $cred->login_identifier], $set + ['login' => $login]);
+            Trail::audit('agent.edited', 'agents', (int) $now->id, ['name' => $now->display_name, 'phone' => $now->phone, 'login' => $cred->login_identifier, 'email' => $cred->email], $set + ['login' => $login, 'email' => $email]);
 
             return T::find('agents', (int) $now->id);
         });
+    }
+
+    /** The approval for a new email, or null when nothing has to be asked. */
+    public function askEmail(string $ref, ?string $email): ?object
+    {
+        $agent = T::byRef('agents', $ref, 'public_ref');
+        $cred = T::q('agent_credentials')->where('agent_id', $agent->id)->first();
+        $email = mb_strtolower(trim((string) $email));
+        if ($email === '' || $agent->status === 'PENDING' || $email === mb_strtolower($cred->email)) {
+            return null;
+        }
+        $this->unique($email, $cred->login_identifier, (int) $agent->id);
+
+        return app(Approvals::class)->request('AGENT_EMAIL_CHANGE', 'agents.edit', 'agent', (int) $agent->id, $ref, ['agent_id' => (int) $agent->id, 'from' => $cred->email, 'to' => $email], 'New email for the sign-in of this agent');
+    }
+
+    /** @param array<string, mixed> $p */
+    public function changeEmail(array $p, Approval $approval): void
+    {
+        $agent = T::lock('agents', (int) $p['agent_id']);
+        $cred = T::q('agent_credentials')->where('agent_id', $agent->id)->lockForUpdate()->first();
+        if ($cred->email !== $p['from']) {
+            throw DomainError::because('STALE_RESOURCE_VERSION');
+        }
+        $this->unique($p['to'], $cred->login_identifier, (int) $agent->id);
+        $approval->consume();
+        T::q('agent_credentials')->where('id', $cred->id)->update(['email' => $p['to'], 'updated_at' => DB::raw('now()')]);
+        // Links that are still on their way to the old address stop working.
+        DB::table('password_reset_tokens')->where(['user_realm' => Realm::Agent->value, 'user_id' => $agent->id])->whereNull('used_at')->update(['used_at' => DB::raw('now()')]);
+        Trail::audit('agent.email_changed', 'agents', (int) $agent->id, ['email' => $p['from']], ['email' => $p['to']]);
+        if (! str_ends_with($p['from'], '.invalid')) {
+            Mail::to($p['from'])->queue((new EmailChanged((string) DB::table('tenants')->where('id', Ctx::tenant())->value('name')))->afterCommit());
+        }
     }
 
     public function reparent(string $ref, ?string $parentRef, string $reason): void

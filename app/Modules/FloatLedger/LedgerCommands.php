@@ -102,10 +102,11 @@ final class LedgerCommands
     }
 
     /**
-     * Flow 21. Undo one entry completely. Undoing money an agent received takes money away, so it needs two people.
+     * Flow 21. Undo one entry completely. Always two people: one direction takes money away, the other gives money back
+     * that was already paid out or credited to a player.
      *
      * @param  list<string>  $evidence
-     * @return array{entry_id?: int, approval?: object}
+     * @return array{approval: object}
      */
     public function reverse(int $entryId, string $operationReference, string $reason, array $evidence): array
     {
@@ -113,12 +114,8 @@ final class LedgerCommands
         $this->assertReversible($e);
         $agentId = (int) T::find('agent_float_accounts', (int) $e->float_account_id)->agent_id;
         $payload = ['entry_id' => $entryId, 'agent_id' => $agentId, 'amount' => $e->amount, 'entry_type' => $e->entry_type, 'operation_reference' => $operationReference];
-        $credit = Money::db($e->amount)->isNegative();
-        if (! $credit || $this->isReportedByProvider($e)) {
-            return ['approval' => $this->approvals->request('LEDGER_REVERSAL', 'ledger.reverse', 'ledger_entry', $entryId, $e->transaction_reference ?? $e->operation_reference, $payload, $reason, $evidence)];
-        }
 
-        return ['entry_id' => $this->postReversal($payload, $reason, $evidence, null)];
+        return ['approval' => $this->approvals->request('LEDGER_REVERSAL', 'ledger.reverse', 'ledger_entry', $entryId, $e->transaction_reference ?? $e->operation_reference, $payload, $reason, $evidence)];
     }
 
     /** @param array<string, mixed> $p */
@@ -131,13 +128,13 @@ final class LedgerCommands
      * @param  array<string, mixed>  $p
      * @param  array<array-key, mixed>  $evidence
      */
-    private function postReversal(array $p, string $reason, array $evidence, ?Approval $approval): int
+    private function postReversal(array $p, string $reason, array $evidence, Approval $approval): int
     {
         return Tx::run(function () use ($p, $reason, $evidence, $approval): int {
             $e = T::find('agent_float_ledger_entries', $p['entry_id']);
             $table = self::DEPOSIT_TABLES[$e->entry_type] ?? '';
             $deposit = $this->isReportedByProvider($e) ? T::q($table)->where('reference', $e->transaction_reference)->lockForUpdate()->first() : null;
-            $approval?->consume();
+            $approval->consume();
             $account = $this->ledger->lock($p['agent_id']);
             $this->assertReversible($e);
             $amount = Money::db($e->amount, trim($e->currency))->negate();
