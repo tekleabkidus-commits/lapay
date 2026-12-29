@@ -38,7 +38,7 @@ export function DayBars({ title, sub, rows, series, amounts }: { title: string; 
                   <g key={r.day} onMouseEnter={() => setAt(i)} onClick={() => setAt(i)}>
                     <rect x={L + slot * i} y={T} width={slot} height={H - T - B} fill={at === i ? 'var(--raise)' : 'transparent'} />
                     {series.map((s, k) => <path key={s.key} d={path(x + k * (bar + 2), Number(r[s.key]))} fill={`var(--series-${k + 1})`} />)}
-                    {(rows.length - 1 - i) % Math.ceil(48 / slot) ? null : <text x={L + slot * (i + 0.5)} y={H - 6} textAnchor="middle" fontSize="12" fill="var(--soft)">{new Date(r.day + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</text>}
+                    {(rows.length - 1 - i) % Math.ceil(48 / slot) ? null : <text x={Math.min(L + slot * (i + 0.5), W - 20)} y={H - 6} textAnchor="middle" fontSize="12" fill="var(--soft)">{new Date(r.day + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</text>}
                   </g>
                 );
               })}
