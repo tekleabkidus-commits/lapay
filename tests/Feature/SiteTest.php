@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Site\Pages;
+use App\Modules\Demo\DemoWorld;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\Yaml\Yaml;
@@ -82,4 +83,16 @@ it('publishes an API file that fits the real API', function (): void {
     $fits('Transaction', Http::provider($w, 'GET', '/v1/transactions/'.$ref)->assertOk()->json());
     $fits('Statement', Http::provider($w, 'GET', '/v1/statements/'.now('Africa/Addis_Ababa')->subDay()->format('Y-m-d'))->assertOk()->json());
     $fits('Problem', Http::provider($w, 'GET', '/v1/transactions/DP-NONE')->assertNotFound()->json());
+});
+
+it('opens the demo payment window on a new address too', function (): void {
+    config(['lalapay.demo' => true, 'lalapay.demo_key' => 'a-long-demo-key']);
+    $w = World::make();
+    DB::table('tenants')->where('id', $w->tenant)->update(['is_demo' => true]);
+    app(DemoWorld::class)->build(fn () => null);
+    config(['lalapay.urls.app' => 'https://new.example.test']);
+    app(DemoWorld::class)->build(fn () => null);
+    app(DemoWorld::class)->build(fn () => null);
+    $id = DB::table('tenants')->where('slug', 'habesha')->value('id');
+    expect(DB::table('iframe_allowed_origins')->where(['tenant_id' => $id, 'origin' => 'https://new.example.test'])->count())->toBe(1);
 });

@@ -79,6 +79,8 @@ final class DemoWorld
                 if (($ready && $old->limits_confirmed_at === null) || DB::table('agent_feature_allowances')->where('tenant_id', $old->id)->count() < 3 * (count(self::AGENTS) + 1)) {
                     throw new \RuntimeException("$name was only half made, because an earlier run was interrupted. Attach a new, empty database and start again.");
                 }
+                // The system may have a new address since the last time; the payment window opens only on addresses it knows.
+                DB::table('iframe_allowed_origins')->insertOrIgnore(['tenant_id' => $old->id, 'origin' => Pages::origin()]);
                 $say("$name exists already.");
 
                 continue;
