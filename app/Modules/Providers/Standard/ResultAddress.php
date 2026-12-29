@@ -54,6 +54,7 @@ final class ResultAddress
                 throw DomainError::validation(['url' => 'HTTPS']);
             }
             $this->test($integrationId, $url);
+            $this->integrations->recordHealth($integrationId, true);
         }
         Tx::run(function () use ($integrationId, $url): void {
             $config = T::json(T::lock('tenant_provider_integrations', $integrationId)->endpoint_config);

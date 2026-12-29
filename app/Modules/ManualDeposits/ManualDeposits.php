@@ -50,7 +50,7 @@ final class ManualDeposits implements AppliesProviderResult
     public function lookup(int $agentId, string $playerId, ?int $integrationId = null): array
     {
         $this->assertAllowed($agentId);
-        $integrationId ??= $this->defaultIntegration();
+        $integrationId ??= $this->integrationOf(trim($playerId));
         $player = $this->executor->lookupPlayer($integrationId, trim($playerId)) ?? throw new DomainError('PLAYER_NOT_FOUND');
 
         return ['player_id' => $player['player_id'], 'display_name' => Vault::maskName($player['display_name']), 'integration_id' => $integrationId];
@@ -163,9 +163,11 @@ final class ManualDeposits implements AppliesProviderResult
         throw DomainError::validation(['reason_code' => 'UNKNOWN']);
     }
 
-    private function defaultIntegration(): int
+    /** A company can have two connections. The player belongs to the one they used last; for an unknown player it is the first one. */
+    private function integrationOf(string $playerId): int
     {
-        return (int) (T::q('tenant_provider_integrations')->whereIn('status', ['ENABLED', 'CERTIFIED'])->orderByRaw("environment = 'PRODUCTION' DESC")->orderByDesc('id')->value('id')
-            ?? throw new DomainError('PROVIDER_UNAVAILABLE'));
+        return (int) (T::q('tenant_provider_integrations as i')->whereIn('i.status', ['ENABLED', 'CERTIFIED'])->orderByRaw("i.environment = 'PRODUCTION' DESC")
+            ->orderByRaw('(SELECT max(s.id) FROM player_refs r JOIN checkout_sessions s ON s.player_ref_id = r.id WHERE r.integration_id = i.id AND r.provider_player_id = ?) DESC NULLS LAST', [$playerId])
+            ->orderBy('i.id')->value('i.id') ?? throw new DomainError('PROVIDER_UNAVAILABLE'));
     }
 }

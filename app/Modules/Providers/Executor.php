@@ -127,8 +127,8 @@ final class Executor
             $this->integrations->recordHealth((int) $op->integration_id, $result->kind !== 'AMBIGUOUS');
         }
 
-        if ($result->kind === 'FAILED' && Integrations::tellsResults($i) && in_array($method, ['creditPlayer', 'confirmWithdrawal'], true)) {
-            Alerts::raise('P1', 'result_refused', $op->transaction_ref, 'The betting site did not accept a payment that was made. Talk to them.', ['reference' => $op->transaction_ref, 'operation' => $op->operation_type, 'code' => $result->code]);
+        if ($result->kind === 'FAILED' && Integrations::tellsResults($i) && in_array($method, ['creditPlayer', 'confirmWithdrawal', 'reportPaymentResult'], true)) {
+            Alerts::raise('P1', 'result_refused', $op->transaction_ref, $method === 'reportPaymentResult' ? 'The betting site did not accept the result of an order. Talk to them, then send it again.' : 'The betting site did not accept a payment that was made. Talk to them.', ['reference' => $op->transaction_ref, 'operation' => $op->operation_type, 'code' => $result->code]);
         }
 
         return $result;

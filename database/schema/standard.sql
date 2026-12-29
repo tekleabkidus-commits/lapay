@@ -7,6 +7,9 @@ ALTER TABLE checkout_sessions
   -- Who ended a page nobody used. The betting site was told, so it can close its order.
   ADD COLUMN closed_by TEXT CHECK (closed_by IN ('PLAYER','SITE','TIME','KEY'));
 
+-- Which connection did this player use last?
+CREATE INDEX ix_session_player ON checkout_sessions (player_ref_id, id);
+
 -- What the player must send after paying. One of the two is always needed.
 ALTER TABLE tenant_settings
   ADD COLUMN deposit_code_required BOOLEAN NOT NULL DEFAULT TRUE,

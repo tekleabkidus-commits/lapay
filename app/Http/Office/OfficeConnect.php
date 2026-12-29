@@ -104,13 +104,15 @@ final class OfficeConnect
             ->when($in['q'] !== null, static fn ($q) => $q->where('transaction_ref', strtoupper($in['q'])))
             ->when($in['state'] !== null, static fn ($q) => $q->whereIn('status', ['ACCEPTED' => ['SUCCESS'], 'REFUSED' => ['FAILED'], 'TRYING' => ['PENDING', 'IN_FLIGHT', 'AMBIGUOUS']][$in['state']]));
 
-        return response()->json(Page::of($q, $request, static fn (object $o): array => ['id' => (int) $o->id, 'reference' => $o->transaction_ref, 'message' => ResultMessages::for($o), 'delivery' => ResultMessages::delivery($o), 'next_try_at' => Ref::iso($o->next_attempt_at), 'at' => Ref::iso($o->created_at)]));
+        return response()->json(Page::of($q, $request, static fn (object $o): array => ['id' => (int) $o->id, 'reference' => $o->transaction_ref, 'message' => ResultMessages::for($o), 'delivery' => ResultMessages::delivery($o), 'can_send_again' => $o->status === 'AMBIGUOUS' || ($o->status === 'FAILED' && $o->operation_type === 'reportPaymentResult'), 'next_try_at' => Ref::iso($o->next_attempt_at), 'at' => Ref::iso($o->created_at)]));
     }
 
-    /** Try a waiting message now instead of at its next turn. */
+    /** Try a waiting message now instead of at its next turn. A refused "no money" message can be sent again too, after the site was repaired. */
     public function resultAgain(Executor $executor, int $id, int $message): JsonResponse
     {
-        $o = T::q('provider_operations')->where(['id' => $message, 'integration_id' => $id, 'status' => 'AMBIGUOUS'])->first() ?? throw DomainError::because('INVALID_STATE_TRANSITION', 'This message is not waiting any more.');
+        $one = static fn () => T::q('provider_operations')->where(['id' => $message, 'integration_id' => $id]);
+        $one()->where(['status' => 'FAILED', 'operation_type' => 'reportPaymentResult'])->update(['status' => 'AMBIGUOUS', 'next_attempt_at' => DB::raw('now()'), 'updated_at' => DB::raw('now()')]);
+        $o = $one()->where('status', 'AMBIGUOUS')->first() ?? throw DomainError::because('INVALID_STATE_TRANSITION', 'This message is not waiting any more.');
         $executor->recover((int) $o->id);
 
         return response()->json(['data' => ResultMessages::delivery(T::find('provider_operations', (int) $o->id))]);

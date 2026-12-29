@@ -47,6 +47,10 @@ Order when two documents disagree: corrections, then specification, then the res
 - The agent gets the balance of a withdrawal when the site has answered, as before. A site that refuses a paid withdrawal leaves a case for people.
 - The company chooses what the player must send: the code, a screenshot, or both. With only a screenshot, the agent types the code from the picture, so one payment still counts once.
 - A missing payment: the agent of that deposit looks first. Found money is added as a manual deposit for the same order. Only staff can say "not there".
+- After an error a site asks for the order before it gives a taken balance back. An error alone is not a proof, because an earlier try may have worked.
+- All keys of one standard connection belong to the same site, so a new key also sees the orders of a stolen one.
+- A site that does not answer five times gets a pause of one minute for new orders, not a stop. A slow site cannot hold up the others.
+- A refused message about an order without money can be sent again from the office.
 - The older connection with a wallet (hold, take, give back) stays for a betting system that needs it. Nothing about it changed.
 
 **Betting site connection**

@@ -64,13 +64,16 @@ final class ProviderView
     }
 
     /**
-     * All credentials that replaced each other count as one customer key.
+     * All credentials that replaced each other count as one customer key. On the standard connection every key belongs to the same
+     * betting site, so a new key after a stolen one still sees, stops and compares the orders of the old one.
      *
      * @return list<int>
      */
     public static function family(object $credential): array
     {
         return array_map(static fn (object $r): int => (int) $r->id, DB::select('WITH RECURSIVE up AS (SELECT id, rotated_from_id FROM api_credentials WHERE id = ? UNION SELECT c.id, c.rotated_from_id FROM api_credentials c JOIN up ON c.id = up.rotated_from_id),
-            f AS (SELECT id FROM up UNION SELECT c.id FROM api_credentials c JOIN f ON c.rotated_from_id = f.id) SELECT id FROM f ORDER BY id', [$credential->id]));
+            f AS (SELECT id FROM up UNION SELECT c.id FROM api_credentials c JOIN f ON c.rotated_from_id = f.id) SELECT id FROM f
+            UNION SELECT c.id FROM api_credentials c JOIN api_credentials me ON me.id = ? AND me.integration_id = c.integration_id
+              JOIN tenant_provider_integrations i ON i.id = c.integration_id JOIN provider_definitions p ON p.id = i.provider_id WHERE p.integration_pattern = \'PSP_CALLBACK\' ORDER BY id', [$credential->id, $credential->id]));
     }
 }

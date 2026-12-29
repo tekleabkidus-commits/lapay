@@ -13,6 +13,7 @@ use App\Kernel\Security\Vault;
 use App\Kernel\Support\Ref;
 use App\Kernel\Tenancy\Ctx;
 use App\Kernel\Tenancy\T;
+use App\Modules\Features\Features;
 use App\Modules\Files\Files;
 use App\Modules\Providers\Integrations;
 use App\Modules\Views\PublicStatus;
@@ -83,6 +84,9 @@ final class PaymentSearches
             if ($p->closed_at !== null) {
                 throw DomainError::because('INVALID_STATE_TRANSITION', null, ['status' => $p->status]);
             }
+            if (T::q('manual_deposits')->where('related_deposit_id', $p->deposit_id)->whereIn('status', ['HARD_HOLD_CREATED', 'PROVIDER_CREDIT_PENDING', 'RECOVERY_PENDING'])->exists()) {
+                throw DomainError::because('INVALID_STATE_TRANSITION', 'The agent found this payment and is adding it now.');
+            }
             $p = $this->move($p, 'NOT_FOUND', ['staff_note' => $note, 'closed_at' => DB::raw('now()'), 'closed_by' => Ctx::actor()->id]);
             $d = T::find('deposit_requests', (int) $p->deposit_id);
             $this->integrations->report((int) $p->integration_id, $p->reference, (int) $d->player_ref_id, $d->requested_amount, trim($d->currency));
@@ -91,10 +95,10 @@ final class PaymentSearches
         });
     }
 
-    /** Called in the moment a manual deposit became final: the search for that order is over. */
+    /** Called in the moment a manual deposit became final: the search for that order is over. Money that came after a "not there" corrects it. */
     public function found(object $manual): void
     {
-        $p = $manual->related_deposit_id === null ? null : T::q('payment_searches')->where('deposit_id', $manual->related_deposit_id)->whereNull('closed_at')->lockForUpdate()->first();
+        $p = $manual->related_deposit_id === null ? null : T::q('payment_searches')->where('deposit_id', $manual->related_deposit_id)->where('status', '<>', 'FOUND')->orderByDesc('id')->lockForUpdate()->first();
         if ($p !== null) {
             $this->move($p, 'FOUND', ['manual_deposit_id' => $manual->id, 'closed_at' => DB::raw('now()')]);
         }
@@ -121,7 +125,7 @@ final class PaymentSearches
             'amount' => Money::db($p->requested_amount, $cur)->wire(), 'method' => ['code' => $p->method_code, 'name' => $p->method_name], 'player' => ['id' => $staff ? $p->provider_player_id : Vault::mask($p->provider_player_id), 'name' => $p->player_name],
             'bank_reference' => $p->bank_reference, 'note' => $p->note, 'pictures' => array_values(array_filter(array_map(static fn (mixed $id): ?array => Files::wire((int) $id), T::json($p->file_ids)))),
             'agent_note' => $p->agent_note, 'found' => $p->manual_reference === null ? null : ['reference' => $p->manual_reference, 'amount' => Money::db($p->found_amount, $cur)->wire()], 'created_at' => Ref::iso($p->created_at), 'closed_at' => Ref::iso($p->closed_at)]
-            + ($staff ? ['staff_note' => $p->staff_note, 'agent' => $p->agent_id === null ? null : ['ref' => $p->agent_ref, 'name' => $p->agent_name]] : []);
+            + ($staff ? ['staff_note' => $p->staff_note, 'agent' => $p->agent_id === null ? null : ['ref' => $p->agent_ref, 'name' => $p->agent_name], 'agent_may_add' => $p->closed_at === null && $p->agent_id !== null && Features::on('manual_deposits', (int) $p->agent_id)] : []);
     }
 
     /** @return array<string, mixed> for the betting site */

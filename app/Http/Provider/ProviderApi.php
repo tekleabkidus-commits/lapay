@@ -219,7 +219,7 @@ final class ProviderApi
         return $s;
     }
 
-    /** Only the key that opened a session, or one that replaced it, may see it. */
+    /** Only the key that opened a session, or one of the same family, may see it. */
     private function own(Request $request, object $session): void
     {
         if (! in_array((int) $session->api_credential_id, ProviderView::family($request->attributes->get('credential')), true)) {

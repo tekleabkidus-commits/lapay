@@ -31,8 +31,8 @@ final class Sweeps
             'deposits_late_agent' => $this->each("SELECT d.id, d.tenant_id FROM deposit_requests d JOIN tenant_settings s ON s.tenant_id = d.tenant_id WHERE d.status = 'PAYMENT_SUBMITTED' AND d.sla_alerted_at IS NULL
                 AND d.submitted_at < now() - make_interval(secs => s.agent_action_sla_seconds) LIMIT 500", fn (int $id) => $this->deposits->alertSlaBreach($id)),
             'stale_calls' => $this->staleCalls(),
-            'undispatched' => $this->each("SELECT id, tenant_id FROM provider_operations WHERE status = 'PENDING' AND created_at < now() - interval '30 seconds' ORDER BY id LIMIT 200", fn (int $id) => $this->executor->run($id)),
-            'recovered' => $this->each("SELECT id, tenant_id FROM provider_operations WHERE status = 'AMBIGUOUS' AND coalesce(next_attempt_at, now()) <= now() ORDER BY id LIMIT 200", fn (int $id) => $this->executor->recover($id)),
+            'undispatched' => $this->calls("status = 'PENDING' AND created_at < now() - interval '30 seconds'", fn (int $id) => $this->executor->run($id)),
+            'recovered' => $this->calls("status = 'AMBIGUOUS' AND coalesce(next_attempt_at, now()) <= now()", fn (int $id) => $this->executor->recover($id)),
             'withdrawals_routed' => $this->each("SELECT w.id, w.tenant_id FROM withdrawal_requests w JOIN tenant_settings s ON s.tenant_id = w.tenant_id WHERE w.status = 'PLAYER_BALANCE_HELD'
                 AND w.updated_at < now() - make_interval(secs => least(s.withdrawal_routing_retry_seconds, 60)) LIMIT 200", fn (int $id) => $this->withdrawals->route($id)),
             'withdrawals_not_accepted' => $this->each("SELECT w.id, w.tenant_id FROM withdrawal_requests w JOIN withdrawal_assignments a ON a.withdrawal_id = w.id AND a.revoked_at IS NULL
@@ -46,6 +46,10 @@ final class Sweeps
             'debts_old' => $this->each("SELECT p.id, p.tenant_id FROM pending_reversals p JOIN tenant_settings s ON s.tenant_id = p.tenant_id WHERE p.status = 'OUTSTANDING'
                 AND p.created_at < now() - make_interval(secs => s.obligation_escalation_seconds) LIMIT 200", static fn (int $id) => Alerts::raise('P1', 'debt_unpaid', (string) $id, 'An agent still owes money after the allowed time.', ['pending_reversal_id' => $id])),
             'funding_late' => $this->each("SELECT id, tenant_id FROM float_funding_requests WHERE status IN ('SUBMITTED','UNDER_REVIEW','APPROVED') AND sla_alerted_at IS NULL AND review_sla_at < now() LIMIT 200", $this->fundingLate(...)),
+            'searches_old' => $this->each("SELECT id, tenant_id FROM payment_searches WHERE closed_at IS NULL AND created_at < now() - interval '24 hours' LIMIT 200", static function (int $id): void {
+                $p = T::find('payment_searches', $id);
+                Alerts::raise('P2', 'payment_search_waiting', $p->reference, 'A player waits for a missing payment since one day. Please decide.', ['reference' => $p->reference]);
+            }),
             'approvals_expired' => $this->expireApprovals(),
             // A betting site that changes the balance itself is told about each page nobody used; the others need no message.
             'sessions_reported' => $this->each("SELECT s.id, s.tenant_id FROM checkout_sessions s JOIN tenant_provider_integrations i ON i.id = s.integration_id JOIN provider_definitions p ON p.id = i.provider_id
@@ -101,20 +105,57 @@ final class Sweeps
         });
     }
 
+    /**
+     * Calls to betting sites. Each connection gets its turn, oldest first, and one that is slow or down waits for the next minute,
+     * so it can never hold up the others or the steps after this one.
+     *
+     * @param  callable(int): mixed  $do
+     */
+    private function calls(string $where, callable $do): int
+    {
+        $rows = DB::select("SELECT id, tenant_id, integration_id FROM (SELECT id, tenant_id, integration_id, coalesce(next_attempt_at, created_at) AS due,
+            row_number() OVER (PARTITION BY integration_id ORDER BY coalesce(next_attempt_at, created_at), id) AS turn FROM provider_operations WHERE $where) q ORDER BY turn, due LIMIT 200");
+        $n = 0;
+        $began = microtime(true);
+        $used = [];
+        foreach ($rows as $row) {
+            if (microtime(true) - $began > 25) {
+                break;
+            }
+            if (($used[$row->integration_id] ?? 0.0) > 10) {
+                continue;
+            }
+            $t = microtime(true);
+            $n += $this->one($row, $do);
+            $used[$row->integration_id] = ($used[$row->integration_id] ?? 0.0) + microtime(true) - $t;
+        }
+
+        return $n;
+    }
+
     /** @param callable(int): mixed $do */
     private function each(string $sql, callable $do): int
     {
         $n = 0;
         foreach (DB::select($sql) as $row) {
-            try {
-                Ctx::as($row->tenant_id === null ? null : (int) $row->tenant_id, static fn () => $do((int) $row->id), Actor::system());
-                $n++;
-            } catch (\Throwable $e) {
-                // One bad row must not stop the others.
-                report($e);
-            }
+            $n += $this->one($row, $do);
         }
 
         return $n;
+    }
+
+    /** @param callable(int): mixed $do */
+    private function one(object $row, callable $do): int
+    {
+        try {
+            Ctx::as($row->tenant_id === null ? null : (int) $row->tenant_id, static fn () => $do((int) $row->id), Actor::system());
+
+            return 1;
+        } catch (\Throwable $e) {
+            // One bad row must not stop the others.
+            report($e);
+
+            return 0;
+        }
     }
 }

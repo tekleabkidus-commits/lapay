@@ -9,6 +9,7 @@ use App\Kernel\Tenancy\T;
 use App\Modules\Checkout\CheckoutSessions;
 use App\Modules\Checkout\Credentials;
 use App\Modules\Deposits\Deposits;
+use App\Modules\ManualDeposits\ManualDeposits;
 use App\Modules\Providers\Fake\FakeProviderAdapter;
 use App\Modules\Providers\Setup;
 use App\Modules\Providers\Standard\ResultMessages;
@@ -332,6 +333,68 @@ it('shows the result messages in the office and sends one again', function (): v
     Http::staff($w, 'ADM', 'POST', "$on/$id/again")->assertOk()->assertJsonPath('data.state', 'ACCEPTED');
     Http::staff($w, 'ADM', 'POST', "$on/$id/again")->assertStatus(409);
     Http::staff($w, 'OWN', 'GET', '/support/search?q=M-1')->assertOk()->assertJsonPath('data.deposits.0.reference', $ref);
+});
+
+it('sends a refused message about an order without money again', function (): void {
+    $w = standard();
+    $w->agent();
+    $s = order($w, 'N-1', 'WITHDRAWAL', '300.00');
+    Http::player($w, $s['token'], 'POST', '/close', [])->assertOk();
+    $op = T::q('provider_operations')->where('transaction_ref', $s['token_ref'])->first();
+    $again = fn () => Http::staff($w, 'ADM', 'POST', "/integrations/$w->integration/results/$op->id/again");
+    $again()->assertStatus(409);
+    T::q('provider_operations')->where('id', $op->id)->update(['status' => 'FAILED', 'failure_code' => 'SITE_REFUSED:BUG']);
+    Http::staff($w, 'ADM', 'GET', "/integrations/$w->integration/results?state=REFUSED")->assertJsonPath('data.0.can_send_again', true);
+    $again()->assertOk()->assertJsonPath('data.state', 'ACCEPTED');
+    expect($w->wallet()->balance)->toBe('5000.00');
+});
+
+it('shows the orders of a stopped key to the next key of the same site', function (): void {
+    $w = standard();
+    $w->agent();
+    $body = ['provider_intent_reference' => 'O-1', 'player' => ['provider_player_id' => $w->playerId], 'amount' => etb('400.00'), 'method' => 'TELEBIRR', 'destination' => ['account_number' => '0912345678', 'account_holder' => 'Abebe Kebede']];
+    $ref = Http::provider($w, 'POST', '/v1/withdrawals', $body, 'o1')->assertStatus(201)->json('transaction.public_ref');
+    app(Credentials::class)->revoke((int) $w->credential->id);
+    $w->credential = T::byRef('api_credentials', app(Credentials::class)->issue($w->integration)['key_id'], 'public_key_id');
+    Http::provider($w, 'GET', '/v1/orders?provider_intent_reference=O-1')->assertOk()->assertJsonPath('transaction.public_ref', $ref);
+    Http::provider($w, 'GET', "/v1/transactions/$ref")->assertOk();
+    expect(Http::provider($w, 'POST', '/v1/withdrawals', $body, 'o1')->assertStatus(201)->json('transaction.public_ref'))->toBe($ref);
+    Http::provider($w, 'POST', "/v1/withdrawals/$ref/cancel")->assertOk();
+});
+
+it('pauses new orders for a minute only when the site does not answer', function (): void {
+    $w = standard();
+    $w->agent();
+    $set = fn (string $ago) => T::q('tenant_provider_integrations')->where('id', $w->integration)->update(['circuit_state' => 'OPEN', 'circuit_opened_at' => DB::raw("now() - interval '$ago'")]);
+    $body = ['direction' => 'DEPOSIT', 'player' => ['provider_player_id' => $w->playerId], 'amount_policy' => ['type' => 'FIXED', 'amount' => etb('400.00')], 'provider_intent_reference' => 'Q-1'];
+    $set('5 seconds');
+    Http::provider($w, 'POST', '/v1/checkout-sessions', $body, 'q1')->assertStatus(503)->assertJsonPath('code', 'PROVIDER_UNAVAILABLE');
+    $set('2 minutes');
+    $s = Http::provider($w, 'POST', '/v1/checkout-sessions', $body, 'q1')->assertStatus(201)->json('session');
+    Http::player($w, $s['token'], 'POST', '/close', [])->assertOk();
+    // The site answered, so everything is normal again.
+    expect(T::find('tenant_provider_integrations', $w->integration)->circuit_state)->toBe('CLOSED');
+});
+
+it('never says "not there" while the found money is on its way', function (): void {
+    $w = standard();
+    $agent = $w->agent();
+    $w->feature('manual_deposits', $agent);
+    $t = order($w, 'R-1')['token'];
+    $ref = Http::player($w, $t, 'POST', '/deposits', ['method' => 'TELEBIRR'])->json('data.reference');
+    app(Deposits::class)->expire((int) T::byRef('deposit_requests', $ref)->id, 'test', true);
+    $p = Http::provider($w, 'POST', '/v1/payment-searches', ['reference' => $ref, 'external_reference' => 'FT-R1'], 'r1')->assertStatus(201)->json('reference');
+    Http::staff($w, 'OWN', 'GET', '/payment-searches?status=open')->assertJsonPath('data.0.agent_may_add', true);
+    $m = Http::agent($w, $agent, 'POST', '/manual-deposits', ['player_id' => null, 'amount' => etb('100.42'), 'method' => 'TELEBIRR', 'external_reference' => 'FT-R1', 'reason_code' => 'LATE_PAYMENT', 'related_deposit_ref' => $ref])->assertStatus(201)->json('data.reference');
+    Http::agent($w, $agent, 'POST', "/manual-deposits/$m/submit")->assertOk();
+    Http::staff($w, 'OWN', 'POST', "/payment-searches/$p/not-found", ['reason' => 'nobody saw it'])->assertStatus(409);
+    for ($i = 0; $i < 2; $i++) {
+        $w->dueNow((object) ['reference' => $m]);
+        app(Sweeps::class)->minute();
+    }
+    Http::provider($w, 'GET', "/v1/payment-searches/$p")->assertOk()->assertJsonPath('status', 'FOUND');
+    // This company has the older connection too. The player belongs to the one they used last.
+    expect(app(ManualDeposits::class)->lookup($agent, $w->playerId)['integration_id'])->toBe($w->integration);
 });
 
 it('plays every story of the standard connection', function (string $flow, string $ends, ?string $result): void {

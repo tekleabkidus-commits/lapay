@@ -29,13 +29,23 @@ final class Integrations
     {
         $currencies = T::json($i->currency_list ?? '[]');
         $safe = ($i->native_idempotency ?? 'NONE') !== 'NONE' || ($i->supports_status_lookup ?? false);
-        $ok = in_array($i->status, ['ENABLED', 'CERTIFIED'], true) && $i->provider_active && $i->certified && $i->circuit_state !== 'OPEN'
+        $ok = in_array($i->status, ['ENABLED', 'CERTIFIED'], true) && $i->provider_active && $i->certified && ! self::paused($i)
             && $safe && in_array(trim((string) Settings::currency()), $currencies, true)
             && ($direction === 'DEPOSIT' || $this->withdrawalsPossible($i))
             && (! self::tellsResults($i) || $i->environment === 'SANDBOX' || isset(T::json($i->endpoint_config)['result_url']));
         if (! $ok) {
             throw DomainError::because('PROVIDER_UNAVAILABLE');
         }
+    }
+
+    /**
+     * A wallet that does not answer stays closed until it answers. A site on the standard connection gets a short pause only: the
+     * next order is its chance to answer, and one message it cannot handle must not stop all others.
+     */
+    private static function paused(object $i): bool
+    {
+        return $i->circuit_state === 'OPEN'
+            && ! (self::tellsResults($i) && $i->circuit_opened_at !== null && strtotime($i->circuit_opened_at) <= time() - (int) config('lalapay.provider.circuit_open_seconds'));
     }
 
     public function withdrawalsPossible(object $i): bool

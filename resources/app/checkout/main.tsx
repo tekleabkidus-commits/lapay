@@ -88,7 +88,8 @@ function App() {
     // Nothing was started: the betting site is told, so it can close the order and give a taken balance back.
     if (!t && s.status === 'ACTIVE' && s.site_keeps_balance) {
       const now_ = await api('POST', '/close', {}, newKey()).catch(() => null);
-      if (now_ && s.direction === 'WITHDRAWAL') { setS({ ...s, status: 'REVOKED', closed_by: 'PLAYER' }); setHelp(false); return; }
+      // It may have started in another tab, or ended by time. The page shows what is true, never what we hoped for.
+      if (now_ && (s.direction === 'WITHDRAWAL' || now_.status === 'CONSUMED')) { setHelp(false); load(); return; }
     }
     back(t ? (t.final ? 'completed' : 'left') : 'cancelled');
   };

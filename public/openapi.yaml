@@ -71,7 +71,7 @@ paths:
       tags: [Payments]
       operationId: createWithdrawal
       summary: A withdrawal from your own form
-      description: Standard connection only. Take the amount from the player first. When the answer is an error, no withdrawal exists, so give the amount back.
+      description: Standard connection only. Take the amount from the player first. No answer, 409, 429 or 5xx - send the same request again. An error is not a proof that nothing started. Before you give the amount back, ask GET /v1/orders with your order number, at least one minute after your last try. Only 404 means that nothing exists.
       parameters:
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 200 }, description: The same key with the same data gives the same answer. }
       requestBody:
