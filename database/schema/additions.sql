@@ -399,3 +399,12 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO app_ro;
 REVOKE SELECT ON secrets, player_pii_vault, password_reset_tokens, mfa_recovery_codes FROM app_ro;
 REVOKE UPDATE ON case_notes, webhook_events FROM app_rw;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO app_rw, app_certify;
+
+-- While a key is being replaced, both the old and the new one work for 15 minutes.
+DROP INDEX ux_api_credentials_one_active;
+CREATE UNIQUE INDEX ux_api_credentials_one_active ON api_credentials (tenant_id, integration_id, credential_type)
+  WHERE status = 'ACTIVE' AND overlap_until IS NULL;
+-- What was signed and what went wrong is known only after the message was sent.
+DROP TRIGGER tg_webhook_deliveries_append_only ON webhook_deliveries;
+CREATE TRIGGER tg_webhook_deliveries_append_only BEFORE UPDATE OR DELETE ON webhook_deliveries
+  FOR EACH ROW EXECUTE FUNCTION forbid_mutation_except('response_code','response_ms','next_retry_at','final_state','signature_meta');

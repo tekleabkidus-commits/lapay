@@ -16,6 +16,7 @@ use App\Modules\Agents\Lifecycle;
 use App\Modules\Approvals\Approval;
 use App\Modules\Approvals\Approvals;
 use App\Modules\Tenancy\Settings;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Staff changes to an agent's balance (flows 17 to 22). Every decrease needs two people. An increase needs one,
@@ -23,6 +24,8 @@ use App\Modules\Tenancy\Settings;
  */
 final class LedgerCommands
 {
+    private const DEPOSIT_TABLES = ['DEPOSIT_DEBIT' => 'deposit_requests', 'MANUAL_DEPOSIT_DEBIT' => 'manual_deposits'];
+
     public const TYPES = [
         // type => [permission, sign]
         'ADMIN_TOPUP' => ['agents.topup_balance', 1],
@@ -132,7 +135,8 @@ final class LedgerCommands
     {
         return Tx::run(function () use ($p, $reason, $evidence, $approval): int {
             $e = T::find('agent_float_ledger_entries', $p['entry_id']);
-            $deposit = $this->isReportedByProvider($e) ? T::q('deposit_requests')->where('reference', $e->transaction_reference)->lockForUpdate()->first() : null;
+            $table = self::DEPOSIT_TABLES[$e->entry_type] ?? '';
+            $deposit = $this->isReportedByProvider($e) ? T::q($table)->where('reference', $e->transaction_reference)->lockForUpdate()->first() : null;
             $approval?->consume();
             $account = $this->ledger->lock($p['agent_id']);
             $this->assertReversible($e);
@@ -142,8 +146,10 @@ final class LedgerCommands
             }
             $id = $this->ledger->append($account, 'REVERSAL', $amount, ['reversal_of' => $e->id, 'operation_reference' => $p['operation_reference'], 'reason' => $reason, 'evidence_refs' => $evidence === [] ? null : $evidence]);
             if ($deposit !== null) {
-                T::q('deposit_requests')->where('id', $deposit->id)->update(['provider_reversal_status' => 'RESOLVED_AGENT_RECREDITED']);
-                Outbox::emit('deposit.provider_reversal_resolved', 'DEPOSIT', (int) $deposit->id, ['reference' => $deposit->reference, 'outcome' => 'RESOLVED_AGENT_RECREDITED'], (int) $deposit->version + 1);
+                T::q($table)->where('id', $deposit->id)->update(['provider_reversal_status' => 'RESOLVED_AGENT_RECREDITED']);
+                T::q('fraud_flags')->where('id', $deposit->provider_reversal_case_id)->update(['status' => 'RESOLVED_CLEARED', 'resolution_note' => $reason, 'updated_at' => DB::raw('now()')]);
+                $kind = $table === 'manual_deposits' ? 'MANUAL_DEPOSIT' : 'DEPOSIT';
+                Outbox::emit(strtolower($kind).'.provider_reversal_resolved', $kind, (int) $deposit->id, ['reference' => $deposit->reference, 'outcome' => 'RESOLVED_AGENT_RECREDITED'], (int) $deposit->version + 1);
             }
 
             return $id;
@@ -190,7 +196,25 @@ final class LedgerCommands
 
     private function isReportedByProvider(object $e): bool
     {
-        return $e->entry_type === 'DEPOSIT_DEBIT' && T::q('deposit_requests')->where('reference', $e->transaction_reference)->where('provider_reversal_status', 'REPORTED')->exists();
+        $table = self::DEPOSIT_TABLES[$e->entry_type] ?? null;
+
+        return $table !== null && T::q($table)->where('reference', $e->transaction_reference)->where('provider_reversal_status', 'REPORTED')->exists();
+    }
+
+    /** The betting site took a deposit back and the agent does not get the balance back (for example, because the agent was involved). */
+    public function refuseRecredit(string $reference, string $reason): void
+    {
+        Tx::run(static function () use ($reference, $reason): void {
+            [$table, $kind] = str_starts_with($reference, 'MD-') ? ['manual_deposits', 'MANUAL_DEPOSIT'] : ['deposit_requests', 'DEPOSIT'];
+            $d = T::lock($table, (int) T::byRef($table, $reference)->id);
+            if ($d->provider_reversal_status !== 'REPORTED') {
+                throw DomainError::because('INVALID_STATE_TRANSITION', null, ['status' => $d->provider_reversal_status]);
+            }
+            T::q($table)->where('id', $d->id)->update(['provider_reversal_status' => 'RESOLVED_NO_RECREDIT']);
+            T::q('fraud_flags')->where('id', $d->provider_reversal_case_id)->update(['status' => 'RESOLVED_ACTIONED', 'resolution_note' => $reason, 'updated_at' => DB::raw('now()')]);
+            Trail::audit('deposit.provider_reversal_resolved', $table, (int) $d->id, ['status' => 'REPORTED'], ['status' => 'RESOLVED_NO_RECREDIT'], $reason);
+            Outbox::emit(strtolower($kind).'.provider_reversal_resolved', $kind, (int) $d->id, ['reference' => $reference, 'outcome' => 'RESOLVED_NO_RECREDIT'], (int) $d->version + 1);
+        });
     }
 
     /**

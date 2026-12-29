@@ -48,7 +48,7 @@ return [
     'ranking' => [
         'DEPOSIT' => ['median_time' => 25, 'p90_time' => 10, 'success_rate' => 25, 'pnf_rate' => 0, 'customized_rate' => 0, 'sla_miss' => 15, 'availability' => 15, 'unique_players' => 10],
         'WITHDRAWAL' => ['median_time' => 25, 'p90_time' => 10, 'success_rate' => 25, 'agent_caused' => 20, 'availability' => 10, 'unique_players' => 10],
-        'confidence' => ['min_transactions' => 20, 'min_days' => 3, 'prior_weight' => 20, 'window_days' => 14, 'probation_multiplier' => '0.50', 'player_cap' => 3],
+        'confidence' => ['min_transactions' => 20, 'min_days' => 3, 'prior_weight' => 20, 'window_days' => 14, 'player_cap' => 3],
     ],
     'fraud' => [
         'windows_note' => 'Alert only. No rule ever blocks a person or moves money.',
@@ -67,5 +67,6 @@ return [
     'alerts' => ['email' => env('ALERT_EMAIL'), 'telegram_token' => env('ALERT_TELEGRAM_TOKEN'), 'telegram_chat' => env('ALERT_TELEGRAM_CHAT')],
     'push' => ['public' => env('VAPID_PUBLIC_KEY'), 'private' => env('VAPID_PRIVATE_KEY'), 'subject' => env('VAPID_SUBJECT')],
     'db_app' => ['username' => env('DB_APP_USERNAME'), 'password' => env('DB_APP_PASSWORD')],
+    'realtime_host' => env('REVERB_PUBLIC_HOST'),
     'trust_edge' => (bool) env('TRUST_EDGE_PROXY', false),
 ];
