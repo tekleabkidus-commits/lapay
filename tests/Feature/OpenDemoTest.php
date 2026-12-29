@@ -33,6 +33,9 @@ it('lets everybody into an open demo without a code', function (): void {
     }
     $this->get('/demo')->assertOk()->assertSee('No codes are needed')->assertDontSee('name="key"', false);
     $this->get('/demo/bet/habesha')->assertOk()->assertSee('open the agent app');
+    // Opened on a second address of the demo, the browser may still go on to the payment page on the main one.
+    config(['lalapay.urls.app' => 'https://main.example', 'lalapay.urls.checkout' => null]);
+    expect($this->get('/demo/bet/habesha')->headers->get('Content-Security-Policy'))->toContain("form-action 'self' https://main.example");
     $this->get('/office/habesha/')->assertOk()->assertSee('data-demo="open"', false);
     $id = (int) DB::table('saas_users')->where('email', 'owner1@lalapay.invalid')->value('id');
     $session = (int) DB::table('user_sessions')->where(['user_realm' => 'SAAS', 'user_id' => $id])->orderByDesc('id')->value('id');

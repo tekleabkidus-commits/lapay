@@ -148,7 +148,8 @@ final class DemoSite
             }
         }
         usort($rows, static fn (array $a, array $b): int => $b['created_at'] <=> $a['created_at']);
-        $checkout = Pages::origin((string) config('lalapay.urls.checkout'));
+        // The demo has more than one address, but the payment page always opens on the main one.
+        $checkout = Pages::origin((string) (config('lalapay.urls.checkout') ?: config('lalapay.urls.app')));
         $pay = "'self'".($checkout === '' ? '' : ' '.$checkout);
 
         return response()->view('demo.bet', ['title' => Settings::tenant()->name, 'brand' => Branding::wire(), 'slug' => $slug, 'player' => $player, 'players' => DemoWorld::PLAYERS, 'wallet' => $wallet, 'currency' => trim(Settings::currency()), 'rows' => array_slice($rows, 0, 8), 'window' => $window, 'problem' => $problem,
