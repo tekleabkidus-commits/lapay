@@ -135,7 +135,7 @@ function Freshness({ live, at, failing, busy }: { live: string; at: number; fail
 function Presence({ state, set, busy }: { state?: string; set: (busy: boolean) => void; busy: boolean }) {
   if (!state) return null;
   const on = state === 'BUSY';
-  return <Button kind="plain" small busy={busy} aria-pressed={on} onClick={() => set(!on)} title={on ? 'You get no new work' : 'Press to stop new work for a while'}><span className={cx('size-2 rounded-full', on ? 'bg-warn' : state === 'ONLINE' ? 'bg-good' : 'bg-soft')} aria-hidden />{on ? 'Busy' : word(state)}</Button>;
+  return <Button kind="plain" small busy={busy} aria-pressed={on} onClick={() => set(!on)} title={on ? 'You get no new work' : 'Press to stop new work for a while'}><span className={cx('size-2 rounded-full', on ? 'bg-warn' : state === 'ACTIVE' ? 'bg-good' : 'bg-soft')} aria-hidden />{on ? 'Busy' : word(state)}</Button>;
 }
 function PushOffer() {
   const push = usePush();

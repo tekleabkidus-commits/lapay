@@ -48,7 +48,7 @@ function App({ me }: { me: Json }) {
   ];
   return (
     <Shell name={c.backoffice_display_name ?? c.brand_name} logo={c.primary_logo_url} who={me.name} live={live} groups={groups} note={c.is_demo ? <Badge kind="info">Test company</Badge> : undefined}
-      search={can('support_lookup.view') ? { placeholder: 'DP, WD or MD number, player, bank reference', go: (q) => go('/search?q=' + encodeURIComponent(q)) } : undefined}
+      search={can('support_lookup.view') ? { placeholder: 'Number, player or bank reference', go: (q) => go('/search?q=' + encodeURIComponent(q)) } : undefined}
       banner={<div className="empty:hidden px-4 sm:px-6 lg:px-8 pt-4 space-y-3 max-w-7xl mx-auto">
         {me.impersonated && <Note kind="warn" title="You are looking as Lala Pay">You see what this company sees. Nothing can be changed. It ends by itself after 30 minutes.</Note>}
         {!c.limits_confirmed && <Note kind="warn" title="The company cannot start yet: the limits are not set" action={mayLimits ? <Button small onClick={() => setLater(false)}>Set limits</Button> : undefined}>{mayLimits ? 'Players cannot deposit or withdraw until you save them.' : 'Ask a person who may change limits, for example the owner.'}</Note>}

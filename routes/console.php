@@ -6,6 +6,7 @@ use App\Kernel\Events\Outbox;
 use App\Kernel\Events\RelayOutbox;
 use App\Kernel\Tenancy\Actor;
 use App\Kernel\Tenancy\Ctx;
+use App\Modules\Demo\DemoWorld;
 use App\Modules\Fraud\Watch;
 use App\Modules\Ops\Cleanup;
 use App\Modules\Ops\Health;
@@ -61,4 +62,7 @@ $job('cleanup-night', 86400, static function (): void {
     app(Cleanup::class)->nightly();
     LogPartitions::prepare();
 })->dailyAt('23:40');
+if (config('lalapay.demo')) {
+    $job('demo', 600, static fn () => dispatch(static fn () => DemoWorld::traffic())->onQueue('background'))->everyTenMinutes();
+}
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();

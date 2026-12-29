@@ -89,21 +89,41 @@ final class Sandbox
         $act = static fn (callable $f): mixed => Ctx::as(Ctx::tenant(), $f, new Actor('PLAYER', (int) $session->player_ref_id, (int) $session->id));
         if ($direction === 'DEPOSIT') {
             $x = $act(fn () => $this->deposits->create($session, Money::parse(['amount' => $amount, 'currency' => $cur], $cur), $method));
-            $x = T::find('deposit_requests', (int) $x->id);
+            $x = self::settled('deposit_requests', (int) $x->id, ['CREATED', 'AGENT_ASSIGNED']);
             if ($x->status === 'AWAITING_PAYMENT') {
                 $this->finishDeposit($flow, $x, $session, $act, $integrationId);
             }
         } else {
             $x = $act(fn () => $this->withdrawals->create($session, Money::parse(['amount' => $amount, 'currency' => $cur], $cur), $method, ['number' => '0911000000', 'holder' => 'Test Player', 'source' => 'PLAYER_ENTERED']));
-            $x = T::find('withdrawal_requests', (int) $x->id);
+            $x = self::settled('withdrawal_requests', (int) $x->id, ['CREATED', 'HOLD_PENDING', 'PLAYER_BALANCE_HELD']);
             if ($x->status === 'AGENT_ASSIGNED') {
                 $this->finishWithdrawal($flow, $x, $session, $act);
             }
         }
         Trail::audit('sandbox.flow_played', $direction === 'DEPOSIT' ? 'deposit_requests' : 'withdrawal_requests', (int) $x->id, null, ['flow' => $flow]);
-        $x = T::byRef(Lookup::table($x->reference)[0], $x->reference);
+        // Give the worker a moment to finish; if it takes longer, the answer shows where it stands now.
+        $x = self::settled(Lookup::table($x->reference)[0], (int) $x->id, null);
 
         return ['flow' => $flow, 'title' => $title, 'reference' => $x->reference, 'player' => $player, 'status' => $x->status, 'public_status' => $direction === 'DEPOSIT' ? PublicStatus::deposit($x->status) : PublicStatus::withdrawal($x->status), 'steps' => app(Lookup::class)->history($x->reference)];
+    }
+
+    /**
+     * The queue worker does the provider calls and the routing. This waits for it, at most eight seconds.
+     *
+     * @param  list<string>|null  $while  null = until the payment is final
+     */
+    private static function settled(string $table, int $id, ?array $while): object
+    {
+        $end = microtime(true) + 8;
+        do {
+            $x = T::find($table, $id);
+            if (($while === null ? $x->finalized_at !== null : ! in_array($x->status, $while, true)) || config('queue.default') === 'sync') {
+                return $x;
+            }
+            usleep(200_000);
+        } while (microtime(true) < $end);
+
+        return $x;
     }
 
     private function finishDeposit(string $flow, object $d, object $session, callable $act, int $integrationId): void
@@ -117,6 +137,7 @@ final class Sandbox
         $agent = $this->deposits->agentOf((int) $d->id);
         $this->asAgent($agent, fn () => $flow === 'deposit_not_found' ? $this->deposits->paymentNotFound($d->reference, $agent, 'sandbox') : $this->deposits->confirm($d->reference, $flow === 'deposit_less' ? Money::db('500.00', trim($d->currency)) : null, $agent));
         if ($flow === 'deposit_taken_back') {
+            self::settled('deposit_requests', (int) $d->id, null);
             $this->callback($integrationId, 'player_credit.reversed', $d->reference);
         }
     }

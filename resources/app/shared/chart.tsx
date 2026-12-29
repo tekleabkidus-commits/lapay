@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { digits } from './api';
 import { when } from './time';
 import { Card, Table, TextLink } from './ui';
@@ -12,7 +12,11 @@ const top = (max: number) => { if (max <= 0) return 4; const p = 10 ** Math.floo
 export function DayBars({ title, sub, rows, series, amounts }: { title: string; sub?: string; rows: Record<string, any>[]; series: [Series, Series]; amounts?: string }) {
   const [at, setAt] = useState<number | null>(null);
   const [table, setTable] = useState(false);
-  const W = 720, H = 220, L = 46, B = 24, T = 10;
+  // Drawn as wide as its place, so that the letters keep their size.
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(640);
+  useEffect(() => { if (!box.current) return; const o = new ResizeObserver(([e]) => setW(Math.max(260, Math.round(e.contentRect.width)))); o.observe(box.current); return () => o.disconnect(); }, [table]);
+  const H = 220, L = 46, B = 24, T = 10;
   const max = top(Math.max(0, ...rows.flatMap((r) => series.map((s) => Number(r[s.key])))));
   const slot = (W - L) / Math.max(1, rows.length);
   const bar = Math.min(20, (slot - 8) / 2);
@@ -24,7 +28,7 @@ export function DayBars({ title, sub, rows, series, amounts }: { title: string; 
       {table ? <Table rows={rows} id={(r) => r.day} empty="Nothing yet." cols={[{ head: 'Day', cell: (r) => when(r.day, 'day') }, ...series.map((s) => ({ head: s.label, r: true, cell: (r: any) => show(r[s.key]) }))]} /> : (
         <div>
           <ul className="flex gap-5 text-sm mb-2">{series.map((s, i) => <li key={s.key} className="flex items-center gap-2"><span className="size-3 rounded-sm" style={{ background: `var(--series-${i + 1})` }} />{s.label}</li>)}</ul>
-          <div className="relative" onMouseLeave={() => setAt(null)}>
+          <div className="relative" ref={box} onMouseLeave={() => setAt(null)}>
             <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-label={`${title}. Use "Show table" to read the numbers.`}>
               {[0, 1, 2, 3, 4].map((i) => <g key={i}><line x1={L} x2={W} y1={y((max / 4) * i)} y2={y((max / 4) * i)} stroke="var(--line)" strokeWidth="1" /><text x={L - 8} y={y((max / 4) * i) + 4} textAnchor="end" fontSize="12" fill="var(--soft)" className="num">{short((max / 4) * i)}</text></g>)}
               {rows.map((r, i) => {
@@ -33,7 +37,7 @@ export function DayBars({ title, sub, rows, series, amounts }: { title: string; 
                   <g key={r.day} onMouseEnter={() => setAt(i)} onClick={() => setAt(i)}>
                     <rect x={L + slot * i} y={T} width={slot} height={H - T - B} fill={at === i ? 'var(--raise)' : 'transparent'} />
                     {series.map((s, k) => <path key={s.key} d={path(x + k * (bar + 2), Number(r[s.key]))} fill={`var(--series-${k + 1})`} />)}
-                    {i % 2 === rows.length % 2 ? null : <text x={L + slot * (i + 0.5)} y={H - 6} textAnchor="middle" fontSize="12" fill="var(--soft)">{new Date(r.day + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</text>}
+                    {(rows.length - 1 - i) % Math.ceil(48 / slot) ? null : <text x={L + slot * (i + 0.5)} y={H - 6} textAnchor="middle" fontSize="12" fill="var(--soft)">{new Date(r.day + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</text>}
                   </g>
                 );
               })}

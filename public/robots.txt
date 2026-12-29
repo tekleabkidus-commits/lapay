@@ -1,2 +1,6 @@
 User-agent: *
-Disallow:
+Disallow: /demo
+Disallow: /admin
+Disallow: /office
+Disallow: /agents/
+Disallow: /checkout

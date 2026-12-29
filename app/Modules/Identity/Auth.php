@@ -247,6 +247,9 @@ final class Auth
     private function sendLink(Realm $realm, object $user, ?object $tenant, string $purpose): void
     {
         Tx::assertOutside('Sending mail');
+        if (str_ends_with((string) $user->email, '.invalid')) {
+            return; // demo people have no mailbox
+        }
         $token = Str::random(48);
         $ttl = $purpose === 'INVITE' ? config('lalapay.auth.invite_hours').' hours' : config('lalapay.auth.reset_minutes').' minutes';
         DB::table('password_reset_tokens')->insert(['user_realm' => $realm->value, 'user_id' => $user->{$realm->idColumn()}, 'tenant_id' => $tenant?->id,

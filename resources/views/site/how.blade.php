@@ -1,0 +1,10 @@
+@extends('site.layout')
+@section('main')
+<section class="wrap pt-10 lg:pt-16"><h1 class="h1 max-w-3xl">What happens in a payment</h1></section>
+@foreach ([['Deposits', 'The player pays the agent. The agent checks. The player gets the balance.', [['The player opens your cashier', 'The payment window opens inside your site, in your brand.'], ['We choose an agent', 'The agent is online, has this bank, and has enough balance. The player sees exactly where to send the money.'], ['The player pays', 'With Telebirr, CBE, M-Pesa or a bank transfer. Then the player writes the transaction number into the window.'], ['The agent checks and confirms', 'In their own account, not on a picture. The player gets the balance. If another amount arrived, the amount that arrived is the one that counts.']]],
+['Withdrawals', 'No player is paid twice, and nobody loses a payment.', [['The balance is held', 'Before anything else happens. The player cannot bet with it any more.'], ['An agent pays the player', 'From their own account, to the account of the player.'], ['The agent writes down the transaction number', 'Now the withdrawal is done: the held balance is taken and the agent gets it.'], ['Something is unclear?', 'After an agent said "I paid", nobody can simply cancel. Two people of the company look at the facts and decide.']]]] as [$h, $lead, $steps])
+<section class="wrap pt-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-8"><div><h2 class="h2">{{ $h }}</h2><p class="lead mt-3">{{ $lead }}</p></div>
+  <ol class="steps">@foreach ($steps as [$s, $t])<li><h3 class="text-lg font-semibold">{{ $s }}</h3><p class="text-soft mt-1">{{ $t }}</p></li>@endforeach</ol></section>
+@endforeach
+<section class="wrap pt-20"><h2 class="h2 max-w-2xl">Under all of it</h2><p class="lead mt-3 max-w-3xl">Every change of a balance is a new line in a book where lines cannot be changed or removed. Each day the system counts all balances again from the first line, and tells our people when one number is different.</p></section>
+@endsection

@@ -1,0 +1,7 @@
+@extends('site.layout')
+@section('main')
+<section class="wrap pt-10 lg:pt-16"><h1 class="h1 max-w-3xl">Work with payments you already know.</h1><p class="lead mt-5 max-w-2xl">Do you send and receive Telebirr, CBE or M-Pesa for customers today? With Lala Pay the requests come to you, one clear step after the other.</p><p class="mt-8"><a class="go big" href="/contact?topic=agent">I want to be an agent</a></p></section>
+<section class="wrap pt-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-8"><h2 class="h2">How a day looks</h2>
+<ol class="steps">@foreach ([['You pay in a balance', 'Your betting company adds it. You always see how much is free, how much is reserved, and why.'], ['You switch on the app', 'On your phone. While it is open, requests come to you. Need a break? Press "Busy".'], ['You check and confirm', 'Look into your own account. Did the money arrive? Confirm the amount that arrived, not the amount somebody told you.'], ['You see every birr', 'Each change of your balance has a line with the reason. Nobody can change a line later.']] as [$h, $t])<li><h3 class="text-lg font-semibold">{{ $h }}</h3><p class="text-soft mt-1">{{ $t }}</p></li>@endforeach</ol></section>
+<section class="wrap pt-14"><p class="lead max-w-2xl">Betting companies choose their agents and agree the commission with them. Write to us, and we give your message to a company that is looking for agents.</p></section>
+@endsection

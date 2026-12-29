@@ -46,7 +46,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen($api);
         $exceptions->render(static function (Throwable $e, Request $request) use ($api) {
             if (! $api($request)) {
-                return null;
+                // Pages for people get a page, not a data message.
+                return $e instanceof DomainError ? response()->view('errors.plain', ['title' => $e->envelope('')['message']], $e->status()) : null;
             }
             if (! $e instanceof DomainError) {
                 $status = $e instanceof HttpExceptionInterface ? $e->getStatusCode() : 500;
