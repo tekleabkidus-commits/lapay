@@ -12,16 +12,17 @@ It shows whether the program is fast enough. Only a test on the real kind of ser
 |---|---|
 | Betting site | Opens one payment page for each player, signed as in real life |
 | Player | Opens the page, chooses a bank, pays after 40 to 150 seconds, and asks for news as often as the server allows |
-| 250 agents | Say "I am here" every 30 seconds, look at their list, open each payment and confirm it after 8 to 25 seconds |
+| 250 agents | Say "I am here" every 30 seconds, look at their list, open each payment and confirm it after half a minute to 4 minutes |
 | 3 people in the office | Overview and list of deposits, all the time |
 
-It starts slowly for 5 minutes, holds 30,000 a minute for 20 minutes, and then 45,000 a minute for 5 minutes.
+Players come as in real life, whether the servers keep up or not: about 850 a minute. The number grows for 6 minutes, stays for
+20 minutes, and then half as many again come for 5 minutes. Together that makes about 30,000 and then up to 45,000 requests a minute.
 
 ## When it is passed
 
 - 30,000 requests a minute for the whole 20 minutes, and fewer than 1 error in 1,000.
 - 95 of 100 status answers within 0.5 seconds, and 95 of 100 other answers within 1.5 seconds.
-- No player sees an old state. Every payment ends, exactly once, and `php artisan lalapay:doctor` says that the books agree.
+- No player sees an old state, although most status answers come from memory. Every payment ends, exactly once, and `php artisan lalapay:doctor` says that the books agree.
 - Processors of servers and database under 70%, and nothing waits longer than 10 seconds for a worker (look in Laravel Cloud).
 
 ## How

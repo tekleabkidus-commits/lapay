@@ -17,7 +17,7 @@ const w = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 if (w.slug !== 'loadtest') stop('This is not the company of the load test.');
 
 const target = Number(env.TARGET ?? 30000) / 60; // requests a second
-const ramp = Number(env.RAMP ?? 300);
+const ramp = Number(env.RAMP ?? 360);
 const hold = Number(env.HOLD ?? 1200);
 const spike = Number(env.SPIKE ?? 1.5);
 const spikeFor = Number(env.SPIKE_SECONDS ?? 300);
@@ -184,7 +184,7 @@ const clock = setInterval(() => {
 await sleep(ramp + hold + spikeFor);
 closing = true;
 // Whoever is still waiting may finish.
-for (let i = 0; i < Number(env.FINISH ?? 180) && result.open > 0; i++) await sleep(1);
+for (let i = 0; i < Number(env.FINISH ?? 300) && result.open > 0; i++) await sleep(1);
 report();
 
 function report() {
