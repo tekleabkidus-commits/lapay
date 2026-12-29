@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Cache;
 /** Tells open screens "something changed, read it again". No amounts and no personal data travel this way. */
 final class Realtime implements EventHandler
 {
+    private const OFFICE_SECONDS = 3;
+
     /** After a failure, nobody knocks for half a minute. */
     private const DOWN = 'realtime:down';
 
@@ -25,8 +27,29 @@ final class Realtime implements EventHandler
 
             return;
         }
-        $channels = ['private-tenant.'.Ctx::tenant(), ...array_map(static fn (int $id): string => 'private-agent.'.$id, Subject::agentIds($event))];
-        self::send($channels, ['id' => $event->id, 'type' => $event->type, 'ref' => $event->payload['reference'] ?? null, 'version' => $event->version]);
+        $data = ['id' => $event->id, 'type' => $event->type, 'ref' => $event->payload['reference'] ?? null, 'version' => $event->version];
+        $agents = array_map(static fn (int $id): string => 'private-agent.'.$id, Subject::agentIds($event));
+        if ($agents !== []) {
+            self::send($agents, $data);
+        }
+        self::office(Ctx::tenant(), $data);
+    }
+
+    /**
+     * An office hears of everybody's work. In a busy hour that would be many messages a second to every open screen, and each says only
+     * "read it again". So the first change goes out at once, and one more message follows for all changes of the next seconds.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private static function office(int $tenant, array $data): void
+    {
+        $key = 'realtime:office:'.$tenant;
+        if (Cache::add($key, 1, self::OFFICE_SECONDS)) {
+            self::send(['private-tenant.'.$tenant], $data);
+        } elseif (Cache::add($key.':later', 1, self::OFFICE_SECONDS)) {
+            // One second later than the mark ends, so no change can fall between the two.
+            TellOffice::dispatch($tenant)->onQueue('fanout')->delay(self::OFFICE_SECONDS + 1);
+        }
     }
 
     /**

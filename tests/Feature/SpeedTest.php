@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Checkout\QuickStatus;
+use App\Kernel\Events\Event;
 use App\Kernel\Events\EventMap;
 use App\Kernel\Money\Money;
 use App\Kernel\Tenancy\T;
@@ -13,10 +14,13 @@ use App\Modules\Notify\Messages;
 use App\Modules\Notify\Notifier;
 use App\Modules\Presence\Presence;
 use App\Modules\Realtime\Realtime;
+use App\Modules\Realtime\TellOffice;
 use App\Modules\Routing\Routing;
 use App\Modules\Tenancy\Methods;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Tests\Http;
 use Tests\World;
 
@@ -180,4 +184,35 @@ it('chooses among many agents with a few questions, and never one who is away', 
     // The shared numbers never bring back somebody who left a moment ago.
     app(Presence::class)->forget($list[0]);
     expect(app(Routing::class)->candidates('DEPOSIT', $method, 'DP-SECOND'))->not->toContain($list[0])->not->toBeEmpty();
+});
+
+it('tells an agent every change, and an office at once and then in one go', function (): void {
+    Queue::fake([TellOffice::class]);
+    $sent = [];
+    Broadcast::shouldReceive('connection')->andReturnUsing(static function () use (&$sent): object {
+        return new class($sent)
+        {
+            /** @param list<string> $sent */
+            public function __construct(private array &$sent) {}
+
+            /**
+             * @param  list<string>  $channels
+             * @param  array<string, mixed>  $data
+             */
+            public function broadcast(array $channels, string $event, array $data): void
+            {
+                array_push($this->sent, ...$channels);
+            }
+        };
+    });
+    $w = World::make();
+    $agent = $w->agent();
+    $w->enter();
+    for ($i = 1; $i <= 5; $i++) {
+        app(Realtime::class)->handle(new Event("e$i", 'agent.float_changed', 'AGENT', $agent, $i, [], (string) now()));
+    }
+    expect(array_count_values($sent))->toBe(["private-agent.$agent" => 5, 'private-tenant.'.$w->tenant => 1]);
+    Queue::assertPushed(TellOffice::class, 1);
+    (new TellOffice($w->tenant))->handle();
+    expect(end($sent))->toBe('private-tenant.'.$w->tenant);
 });

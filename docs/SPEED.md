@@ -31,15 +31,20 @@ directly after each other. Milliseconds of processor time, program + database. O
 
 Money rules, signatures, limits and the protection against double payments are the same, and all their tests still pass.
 
+6. **Choosing an agent** asks the same few questions with 5 or 500 agents. Before, it asked twice for each agent, and that would have
+   been the first thing to break in a busy hour. The load test found it.
+
 ## 30,000 requests a minute
 
-One payment causes about 36 requests: 25 questions of the player who waits, 7 to open the page and pay, and the agent's screens. So
-30,000 a minute is about **850 payments a minute**, with about 250 agents at work. Worked out from the table:
+In the load test one payment caused about 48 requests: about 36 questions of the player who waits, 7 to open the page and pay, and the
+agent's screens. So 30,000 a minute is about **640 payments a minute**, with 250 agents at work and about 2,500 players waiting.
+Worked out from the table:
 
 | Processors needed | Before | Now |
 |---|---|---|
-| Web servers | 5.5 | 1.1 |
-| Workers | 0.4 | 0.3 |
-| Database | 6.6 | 1.1 |
+| Web servers | 5.4 | 1.0 |
+| Workers | 0.3 | 0.2 |
+| Database | 6.3 | 0.9 |
+| **Together** | **12** | **2.1** |
 
-Servers should not run above 60 to 70%, so the [deploy guide](DEPLOY-LARAVEL-CLOUD.md) has about twice as much.
+Servers should not run above 60 to 70%, and one of them may fail, so the [deploy guide](DEPLOY-LARAVEL-CLOUD.md) has more than twice as much.

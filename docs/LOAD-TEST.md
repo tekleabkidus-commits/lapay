@@ -15,7 +15,7 @@ It shows whether the program is fast enough. Only a test on the real kind of ser
 | 250 agents | Say "I am here" every 30 seconds, look at their list, open each payment and confirm it after half a minute to 4 minutes |
 | 3 people in the office | Overview and list of deposits, all the time |
 
-Players come as in real life, whether the servers keep up or not: about 850 a minute. The number grows for 6 minutes, stays for
+Players come as in real life, whether the servers keep up or not: about 640 a minute. The number grows for 6 minutes, stays for
 20 minutes, and then half as many again come for 5 minutes. Together that makes about 30,000 and then up to 45,000 requests a minute.
 
 ## When it is passed
