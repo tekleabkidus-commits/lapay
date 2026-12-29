@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'wouter';
 import { compare, digits, home, minus, money, typed, type Json, type Money } from '../shared/api';
+import { Bank, BankMark } from '../shared/bank';
+import { Tile } from '../shared/chart';
+import { Icon } from '../shared/icons';
 import { Confirm, Proof, Timeline, Upload } from '../shared/parts';
 import { Show, useAction, useGet, useList } from '../shared/query';
 import { ago } from '../shared/time';
@@ -9,9 +12,10 @@ import { word } from '../shared/words';
 import { useInstall } from './pwa';
 
 const Row = ({ to, x, right }: { to: string; x: Json; right: React.ReactNode }) => (
-  <li><Link href={to} className="flex items-center gap-4 px-4 py-3 hover:bg-raise">
-    <span className="flex-1 min-w-0"><span className="flex flex-wrap gap-x-3 gap-y-1 items-center"><Amount m={x.confirmed_amount ?? x.requested_amount ?? x.amount} /><Badge code={x.status} /></span><span className="block text-sm text-soft truncate">{x.method.name} · {x.player.name ?? x.player.id} · {x.reference}</span></span>
-    <span className="text-sm text-end shrink-0">{right}</span>
+  <li><Link href={to} className="flex items-center gap-3.5 px-4 lg:px-5 py-3.5 hover:bg-raise">
+    <BankMark m={x.method} big />
+    <span className="flex-1 min-w-0"><span className="flex flex-wrap gap-x-3 gap-y-1 items-center font-bold text-base"><Amount m={x.confirmed_amount ?? x.requested_amount ?? x.amount} /><Badge code={x.status} /></span><span className="block text-sm text-soft truncate">{x.method.name} · {x.player.name ?? x.player.id} · {x.reference}</span></span>
+    <span className="text-sm font-semibold text-end shrink-0">{right}</span><Icon name="next" className="size-4 text-soft max-sm:hidden" />
   </Link></li>
 );
 const depositRight = (d: Json) => (d.status === 'AWAITING_PAYMENT' && d.expires_at ? <Countdown to={d.expires_at} over="ending" /> : d.status === 'PAYMENT_SUBMITTED' ? <span className={cx(d.late && 'text-bad font-semibold')}>{ago(d.submitted_at)}</span> : <Time at={d.finalized_at ?? d.created_at} />);
@@ -25,11 +29,15 @@ export function Home({ me }: { me: Json }) {
       {install.can && <Note title="Put this app on your phone" action={<Button small onClick={install.install}>Install</Button>}>It opens faster and works like an app.</Note>}
       <Show q={q}>{(d) => (
         <>
-          <Card>
-            <p className="text-soft text-sm">Available balance</p><p><Amount m={d.balance.available} big /></p>
-            <p className="text-sm text-soft mt-1">You can receive deposits up to this amount. <Link href="/balance" className="underline underline-offset-4">See details</Link></p>
-            <dl className="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-line"><div><dt className="text-sm text-soft">Deposits today</dt><dd><b className="num">{d.today.deposits}</b> · <Amount m={d.today.deposit_amount} /></dd></div><div><dt className="text-sm text-soft">Withdrawals today</dt><dd><b className="num">{d.today.withdrawals}</b> · <Amount m={d.today.withdrawal_amount} /></dd></div></dl>
-          </Card>
+          <div className="grid gap-4 grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr]">
+            <section className="col-span-2 lg:col-span-1 rounded-2xl bg-rail text-white p-5 lg:p-6 shadow-lift flex gap-4 items-start">
+              <span className="size-12 rounded-2xl grid place-items-center bg-white/12 shrink-0"><Icon name="wallet" className="size-6" /></span>
+              <div className="min-w-0"><p className="text-white/80 text-sm font-medium">Available balance</p><p className="[&_.text-soft]:text-white/75"><Amount m={d.balance.available} big /></p>
+                <p className="text-sm text-white/80 mt-1">You can receive deposits up to this amount. <Link href="/balance" className="underline underline-offset-4 text-white font-semibold">See details</Link></p></div>
+            </section>
+            <Tile icon="deposit" hue="blue" label="Deposits today" sub={<Amount m={d.today.deposit_amount} />}>{d.today.deposits}</Tile>
+            <Tile icon="withdrawal" hue="orange" label="Withdrawals today" sub={<Amount m={d.today.withdrawal_amount} />}>{d.today.withdrawals}</Tile>
+          </div>
           <div className="grid gap-5 lg:grid-cols-2 items-start">
             <Card title="Deposits" flush>{d.deposits.length ? <ul className="divide-y divide-line">{d.deposits.map((x: Json) => <Row key={x.reference} x={x} to={'/deposits/' + x.reference} right={depositRight(x)} />)}</ul> : <Empty>No open deposits. New ones appear here by themselves. Stay online to get them.</Empty>}</Card>
             <Card title="Withdrawals" flush>{d.withdrawals.length ? <ul className="divide-y divide-line">{d.withdrawals.map((x: Json) => <Row key={x.reference} x={x} to={'/withdrawals/' + x.reference} right={withdrawalRight(x)} />)}</ul> : <Empty>No open withdrawals.</Empty>}</Card>
@@ -49,7 +57,7 @@ function Listing({ kind }: { kind: 'deposits' | 'withdrawals' }) {
   const deposit = kind === 'deposits';
   return (
     <Page title={deposit ? 'Deposits' : 'Withdrawals'}>
-      <div className="flex flex-wrap gap-3 items-center"><Tabs items={[['open', 'Open'], ['done', 'Finished'], ['all', 'All']]} value={show} onChange={setShow} /><input className="field flex-1 min-w-48" type="search" aria-label="Search" placeholder={deposit ? 'DP number or bank reference' : 'WD number'} value={text} onChange={(e) => setText(e.target.value)} /></div>
+      <div className="flex flex-wrap gap-3 items-center"><Tabs items={[['open', 'Open'], ['done', 'Finished'], ['all', 'All']]} value={show} onChange={setShow} /><input className="field flex-1 min-w-48 lg:max-w-md lg:ms-auto" type="search" aria-label="Search" placeholder={deposit ? 'DP number or bank reference' : 'WD number'} value={text} onChange={(e) => setText(e.target.value)} /></div>
       <Card flush>
         {list.error && <div className="p-4"><ErrorNote error={list.error} retry={() => void list.refetch()} /></div>}
         {list.isPending && !list.error && <div className="py-14 text-center text-soft"><span className="spin" role="status" aria-label="Loading" /></div>}
@@ -96,7 +104,7 @@ export function Deposit({ reference }: { reference: string }) {
           {d.status === 'AWAITING_PAYMENT' && <Note>The player has not paid yet. Time left: <b><Countdown to={d.expires_at} over="ending now" /></b>. You will be told when the player says it is paid.</Note>}
           {['EXPIRED', 'PAYMENT_NOT_FOUND'].includes(d.status) && <Note action={<Link href={'/manual?deposit=' + reference} className="underline underline-offset-4">Add it by hand</Link>}>Did the money arrive after all?</Note>}
           <div className="grid gap-5 lg:grid-cols-2 items-start">
-            <Card title="Details"><Facts items={[['Asked amount', <Amount m={d.requested_amount} />], d.confirmed_amount && ['Confirmed amount', <Amount m={d.confirmed_amount} />], ['Method', d.method.name], ['Player', <>{d.player.name} <span className="text-soft">{d.player.id}</span></>], ['Paid to', d.paid_to ? `${d.paid_to.holder}, ${d.paid_to.number}` : '–'], ['Bank reference', d.payment_reference], ['Picture from player', <Proof file={d.proof} />], ['Player said "paid"', <Time at={d.submitted_at} style="full" />]]} /></Card>
+            <Card title="Details"><Facts items={[['Asked amount', <Amount m={d.requested_amount} />], d.confirmed_amount && ['Confirmed amount', <Amount m={d.confirmed_amount} />], ['Method', <Bank m={d.method} />], ['Player', <>{d.player.name} <span className="text-soft">{d.player.id}</span></>], ['Paid to', d.paid_to ? `${d.paid_to.holder}, ${d.paid_to.number}` : '–'], ['Bank reference', d.payment_reference], ['Picture from player', <Proof file={d.proof} />], ['Player said "paid"', <Time at={d.submitted_at} style="full" />]]} /></Card>
             <Card title="What happened"><Timeline items={d.timeline} /></Card>
           </div>
           <Confirm open={ask === 'same'} onClose={close} title="Confirm this deposit" facts={facts} button={`Confirm ${money(d.requested_amount)}`} act={act} blocked={!seen || noCode} onYes={() => void send('confirm', { verified: true, amount: null, ...wrote }, 'Confirmed. The player gets the money on the betting site.')}>
@@ -143,7 +151,7 @@ export function Withdrawal({ reference }: { reference: string }) {
           <Card>
             <p className="text-soft">Send this amount with <b className="text-ink">{w.method.name}</b>:</p>
             <p className="my-1 flex flex-wrap items-center gap-3"><Amount m={w.amount} big /><Copy text={w.amount.amount} /></p>
-            <dl className="grid sm:grid-cols-2 gap-3 my-4 bg-raise rounded-lg p-3"><div><dt className="text-sm text-soft">Account number</dt><dd className="flex items-center gap-3 flex-wrap"><b className="num text-lg select-all">{w.destination.number}</b><Copy text={w.destination.number} /></dd></div><div><dt className="text-sm text-soft">Name on the account</dt><dd className="text-lg font-semibold">{w.destination.holder}</dd></div></dl>
+            <dl className="grid sm:grid-cols-2 gap-3 my-4 bg-raise rounded-xl p-4"><div><dt className="text-sm text-soft">Account number</dt><dd className="flex items-center gap-3 flex-wrap"><b className="num text-lg select-all">{w.destination.number}</b><Copy text={w.destination.number} /></dd></div><div><dt className="text-sm text-soft">Name on the account</dt><dd className="text-lg font-semibold">{w.destination.holder}</dd></div></dl>
             {w.can_start ? (
               <><p className="mb-3">First press "Start". Then send the money. {w.accept_by && <>Time to start: <b><Countdown to={w.accept_by} over="over" /></b></>}</p>
                 <div className="flex flex-wrap gap-2"><Button busy={act.busy} onClick={() => void act.run('POST', `/withdrawals/${reference}/start`, { assignment_version: w.assignment_version })}>Start</Button><Button kind="plain" onClick={() => setReport(true)}>I have a problem</Button></div></>
@@ -161,7 +169,7 @@ export function Withdrawal({ reference }: { reference: string }) {
         {['PAYOUT_CLAIMED', 'PROVIDER_CONFIRM_PENDING', 'RECOVERY_PENDING'].includes(w.status) && <Note>You reported it as paid <Elapsed from={w.timeline.at(-1)?.at ?? w.created_at} /> ago. The betting site is confirming. There is nothing for you to do.</Note>}
         {['FROZEN_FOR_REVIEW', 'EXCEPTION_REVIEW'].includes(w.status) && <Note kind="warn" title="This withdrawal is being checked">Do not send money for it now. Your company will contact you.</Note>}
         <div className="grid gap-5 lg:grid-cols-2 items-start">
-          <Card title="Details"><Facts items={[['Amount', <Amount m={w.amount} />], ['Method', w.method.name], ['Send to', `${w.destination.holder}, ${w.destination.number}`], ['Player', <>{w.player.name} <span className="text-soft">{w.player.id}</span></>], ['Your bank reference', w.payout_reference], ['Receipt', <Proof file={w.proof} />], ['Given to you', <Time at={w.assigned_at} style="full" />]]} /></Card>
+          <Card title="Details"><Facts items={[['Amount', <Amount m={w.amount} />], ['Method', <Bank m={w.method} />], ['Send to', `${w.destination.holder}, ${w.destination.number}`], ['Player', <>{w.player.name} <span className="text-soft">{w.player.id}</span></>], ['Your bank reference', w.payout_reference], ['Receipt', <Proof file={w.proof} />], ['Given to you', <Time at={w.assigned_at} style="full" />]]} /></Card>
           <Card title="What happened"><Timeline items={w.timeline} /></Card>
         </div>
         <Report open={report} w={w} onClose={() => { act.clear(); setReport(false); }} act={act} done={() => { toast('Thank you. This withdrawal is not yours any more.'); go('/withdrawals'); }} paid={() => { act.clear(); setReport(false); }} />
@@ -185,7 +193,7 @@ function Report({ open, w, onClose, act, done, paid }: { open: boolean; w: Json;
         <form className="space-y-4" onSubmit={async (e) => { e.preventDefault(); if (now && await act.run('POST', `/withdrawals/${w.reference}/report`, { assignment_version: w.assignment_version, reason_id: now.id, reason_version: now.version, not_paid: true })) done(); }}>
           {[...new Set(reasons.data?.map((x) => x.category))].map((c) => (
             <fieldset key={c}><legend className="text-sm text-soft mb-1">{word(c)}</legend>
-              {reasons.data!.filter((x) => x.category === c).map((x) => <label key={x.id} className={cx('flex gap-3 items-start rounded-lg px-3 py-2.5 border mb-1.5', r?.id === x.id ? 'border-brand bg-raise' : 'border-line')}><input type="radio" name="reason" className="mt-1 size-4 accent-[var(--brand)]" checked={r?.id === x.id} onChange={() => setR(x)} /><span>{x.label}<span className="block text-sm text-soft">{word(x.action)}</span></span></label>)}
+              {reasons.data!.filter((x) => x.category === c).map((x) => <label key={x.id} className={cx('flex gap-3 items-start rounded-xl px-3.5 py-3 border mb-1.5', r?.id === x.id ? 'border-brand bg-raise' : 'border-line')}><input type="radio" name="reason" className="mt-1 size-4 accent-[var(--brand)]" checked={r?.id === x.id} onChange={() => setR(x)} /><span>{x.label}<span className="block text-sm text-soft">{word(x.action)}</span></span></label>)}
             </fieldset>
           ))}
           <ErrorNote error={act.error ?? reasons.error} />
@@ -214,8 +222,8 @@ export function Searches({ manual }: { manual: boolean }) {
       {q.data && q.rows.length === 0 && <Card><Empty>{show === 'open' ? 'Nothing to look for.' : 'Nothing here yet.'}</Empty></Card>}
       {q.rows.map((p) => (
         <Card key={p.reference} title={<span className="flex flex-wrap gap-3 items-center"><Amount m={p.amount} /><Badge kind={p.status === 'FOUND' ? 'good' : p.status === 'OPEN' ? 'warn' : 'plain'}>{word('SEARCH_' + p.status)}</Badge></span>} sub={p.reference}>
-          <Facts items={[['Method', p.method.name], ['Bank reference', p.bank_reference ? <b className="num select-all">{p.bank_reference}</b> : '–'], ['Player', <>{p.player.name} <span className="text-soft">{p.player.id}</span></>], ['Deposit', <Link className="underline underline-offset-4" href={'/deposits/' + p.deposit.reference}>{p.deposit.reference}</Link>], ['Started', <Time at={p.deposit.created_at} style="full" />], ['Pictures', p.pictures.length ? <span className="flex flex-wrap gap-2">{p.pictures.map((f: Json, i: number) => <Proof key={f.ref} file={f} label={`Picture ${i + 1}`} />)}</span> : '–'], p.note && ['Note', p.note], p.found && ['Added', <><Amount m={p.found.amount} /> <span className="text-soft">{p.found.reference}</span></>]]} />
-          {p.status === 'OPEN' && <div className="flex flex-wrap gap-2 mt-4">{manual ? <Link href={'/manual?deposit=' + p.deposit.reference} className="inline-flex items-center rounded-lg bg-brand text-onbrand font-medium min-h-11 px-4">The money is there. Add it</Link> : <Note kind="plain">Is the money there? Tell your company, because you cannot add it yourself.</Note>}<Button kind="plain" onClick={() => setNo(p)}>It is not there</Button></div>}
+          <Facts items={[['Method', <Bank m={p.method} />], ['Bank reference', p.bank_reference ? <b className="num select-all">{p.bank_reference}</b> : '–'], ['Player', <>{p.player.name} <span className="text-soft">{p.player.id}</span></>], ['Deposit', <Link className="underline underline-offset-4" href={'/deposits/' + p.deposit.reference}>{p.deposit.reference}</Link>], ['Started', <Time at={p.deposit.created_at} style="full" />], ['Pictures', p.pictures.length ? <span className="flex flex-wrap gap-2">{p.pictures.map((f: Json, i: number) => <Proof key={f.ref} file={f} label={`Picture ${i + 1}`} />)}</span> : '–'], p.note && ['Note', p.note], p.found && ['Added', <><Amount m={p.found.amount} /> <span className="text-soft">{p.found.reference}</span></>]]} />
+          {p.status === 'OPEN' && <div className="flex flex-wrap gap-2 mt-4">{manual ? <Link href={'/manual?deposit=' + p.deposit.reference} className="inline-flex items-center rounded-[11px] bg-brand text-onbrand shadow-press font-semibold min-h-11 px-5">The money is there. Add it</Link> : <Note kind="plain">Is the money there? Tell your company, because you cannot add it yourself.</Note>}<Button kind="plain" onClick={() => setNo(p)}>It is not there</Button></div>}
         </Card>
       ))}
       {q.hasNextPage && <Card flush><More q={q} /></Card>}

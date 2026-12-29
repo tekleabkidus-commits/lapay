@@ -1,3 +1,6 @@
+/* The payment page keeps the letters of the phone, so a player loads no letter file. */
+html[data-light] { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans Ethiopic', sans-serif; }
+
 /* The payment page: one full page in the colour of the betting company. It is always light, so the colour looks as they chose it. */
 :root[data-light] { --bg: #ffffff; --line: #d9e0dc; --ink: #15201b; --soft: #56635d; --good: #17693b; --goodbg: #e2f3e8; --bad: #a8261c; --badbg: #fbe7e4; --warn: #7a4a05; --warnbg: #fdf0d3; --raise: #f2f5f3; }
 .pop { display: flex; flex-direction: column; background: #fff; color: var(--ink); font-size: 16px; line-height: 1.4; }

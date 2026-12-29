@@ -26,7 +26,7 @@ export function Integration({ dev }: { dev?: boolean }) {
   const ask = useAsk();
   const [secret, setSecret] = useState<Json | null>(null);
   return (
-    <Page title={dev ? 'Keys and webhooks' : 'Betting site connection'} sub={dev ? undefined : 'For the technical person of the betting site.'} actions={!dev && <><Link href="/integration/webhooks" className="underline underline-offset-4">Webhook log</Link><Link href="/integration/log" className="underline underline-offset-4">API log</Link><a href="/developers" className="underline underline-offset-4">Developer pages</a></>}>
+    <Page title={dev ? 'Keys and webhooks' : 'Betting site connection'} sub={dev ? undefined : 'For the technical person of the betting site.'} actions={!dev && <><Link href="/integration/webhooks" className="inline-flex items-center rounded-[11px] border border-line bg-card shadow-xs hover:bg-raise px-4 min-h-10 font-semibold text-sm">Webhook log</Link><Link href="/integration/log" className="inline-flex items-center rounded-[11px] border border-line bg-card shadow-xs hover:bg-raise px-4 min-h-10 font-semibold text-sm">API log</Link><a href="/developers" className="inline-flex items-center rounded-[11px] border border-line bg-card shadow-xs hover:bg-raise px-4 min-h-10 font-semibold text-sm">Developer pages</a></>}>
       <Show q={q}>{(d) => (
         <>
           {d.test_company && <Note title="This is a test company">No real money. The wallet of the betting site is simulated.</Note>}

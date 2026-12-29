@@ -5,6 +5,7 @@ import { Link, Redirect, Route, Router, Switch, useLocation } from 'wouter';
 import { Gate, Security } from '../shared/account';
 import { digits, type Json } from '../shared/api';
 import { AskProvider, useAsk } from '../shared/ask';
+import { Bank } from '../shared/bank';
 import { DayBars, Tile } from '../shared/chart';
 import { useLive } from '../shared/live';
 import { Messages } from '../shared/parts';
@@ -12,7 +13,7 @@ import { PeopleRoles } from '../shared/people';
 import { ApiProvider, Show, useAction, useGet, useList } from '../shared/query';
 import { Shell, type NavGroup } from '../shared/shell';
 import { long } from '../shared/time';
-import { Badge, Button, Card, Check, Copy, Dialog, ErrorNote, Facts, Note, Page, Table, Tabs, Time, Toasts } from '../shared/ui';
+import { Badge, Button, Card, Check, Copy, Dialog, ErrorNote, Face, Facts, Note, Page, Table, Tabs, Time, Toasts } from '../shared/ui';
 import { right, word } from '../shared/words';
 import { Approvals } from '../office/agents';
 import { Me, useCan } from '../office/can';
@@ -31,7 +32,7 @@ function App({ me }: { me: Json }) {
     { title: 'Set up', items: [{ to: '/methods', label: 'Payment methods' }, { to: '/providers', label: 'Betting systems' }, { to: '/reasons', label: 'Protected reasons' }, { to: '/rights', label: 'Rights of companies' }, { to: '/people', label: 'Lala Pay staff', show: can('saas.users.manage') }] },
   ];
   return (
-    <Shell name="Lala Pay" note={<Badge kind="info">Platform</Badge>} who={me.name} live={live} groups={groups}>
+    <Shell name="Lala Pay" note={<Badge kind="info">Platform</Badge>} who={me.name} live={live} groups={groups} foot={['/', '/companies', '/approvals', '/emergency']}>
       <Switch>
         <Route path="/"><Overview q={o} /></Route>
         <Route path="/companies"><Companies /></Route><Route path="/companies/:ref">{(p) => <Company key={p.ref} reference={p.ref} />}</Route>
@@ -53,7 +54,7 @@ function Overview({ q }: { q: any }) {
         <>
           {!d.healthy && <Note kind="bad" title="Something is not running" action={<Link href="/health" className="underline">Look</Link>}>Payments may be slower or stopped.</Note>}
           {d.numbers.mismatches > 0 && <Note kind="bad" title="Numbers do not match" action={<Link href="/health" className="underline">Look</Link>}>The money check found {d.numbers.mismatches} differences. Look at them today.</Note>}
-          <div className="grid gap-4 grid-cols-2 xl:grid-cols-4"><Tile label="Active companies">{d.numbers.companies}</Tile><Tile label="Active agents">{d.numbers.agents}</Tile><Tile label="Deposits in 24 hours">{d.numbers.deposits}</Tile><Tile label="Withdrawals in 24 hours">{d.numbers.withdrawals}</Tile></div>
+          <div className="grid gap-3 sm:gap-4 grid-cols-2 xl:grid-cols-4"><Tile icon="company" hue="violet" label="Active companies">{d.numbers.companies}</Tile><Tile icon="agents" hue="teal" label="Active agents">{d.numbers.agents}</Tile><Tile icon="deposit" hue="blue" label="Deposits in 24 hours">{d.numbers.deposits}</Tile><Tile icon="withdrawal" hue="orange" label="Withdrawals in 24 hours">{d.numbers.withdrawals}</Tile></div>
           <DayBars title="Last 14 days" sub="Number of completed payments, all companies" rows={d.days} series={[{ key: 'deposits', label: 'Deposits' }, { key: 'withdrawals', label: 'Withdrawals' }]} />
         </>
       )}</Show>
@@ -69,7 +70,7 @@ function Companies() {
   const [, go] = useLocation();
   return (
     <Page title="Companies" actions={can('saas.tenants.manage') && <Button onClick={() => ask({ title: 'Add a betting company', text: 'The owner gets an email with a link. The company must set its limits before it can start.', fields: [{ name: 'name', label: 'Name', required: true }, { name: 'slug', label: 'Name in the address', help: 'Small letters, numbers and "-". Empty: made from the name. It cannot change later.' }, { name: 'owner_name', label: 'Name of the owner', required: true }, { name: 'owner_email', label: 'Email of the owner', type: 'email', required: true }, { name: 'currency', label: 'Currency', value: 'ETB', required: true }, { name: 'timezone', label: 'Time zone', value: 'Africa/Addis_Ababa', required: true }, { name: 'test_company', label: 'Test company: no real money, test tools are open', type: 'check' }], body: (v) => ({ ...v, slug: v.slug || slugOf(v.name) }), button: 'Add company', path: '/companies', done: (r) => go('/companies/' + r.ref) })}>Add company</Button>}>
-      <Show q={q}>{(r) => <Card flush><Table rows={r} id={(t) => t.ref} open={(t) => go('/companies/' + t.ref)} empty="No companies yet." cols={[{ head: 'Name', cell: (t) => t.name }, { head: 'Status', cell: (t) => <><Badge code={t.status} />{t.test_company && <> <Badge kind="info">Test</Badge></>}</> }, { head: 'Limits', cell: (t) => (t.limits_confirmed_at ? 'Set' : <Badge kind="warn">Not set</Badge>) }, { head: 'Agents', r: true, cell: (t) => t.agents }, { head: 'Deposits 24 h', r: true, cell: (t) => t.deposits_24h }, { head: 'Withdrawals 24 h', r: true, cell: (t) => t.withdrawals_24h }, { head: 'Alerts', r: true, cell: (t) => t.alerts || '–' }]} /></Card>}</Show>
+      <Show q={q}>{(r) => <Card flush><Table rows={r} id={(t) => t.ref} open={(t) => go('/companies/' + t.ref)} empty="No companies yet." cols={[{ head: 'Name', cell: (t) => <span className="inline-flex items-center gap-2.5"><Face name={t.name} />{t.name}</span> }, { head: 'Status', cell: (t) => <><Badge code={t.status} />{t.test_company && <> <Badge kind="info">Test</Badge></>}</> }, { head: 'Limits', cell: (t) => (t.limits_confirmed_at ? 'Set' : <Badge kind="warn">Not set</Badge>) }, { head: 'Agents', r: true, cell: (t) => t.agents }, { head: 'Deposits 24 h', r: true, cell: (t) => t.deposits_24h }, { head: 'Withdrawals 24 h', r: true, cell: (t) => t.withdrawals_24h }, { head: 'Alerts', r: true, cell: (t) => t.alerts || '–' }]} /></Card>}</Show>
     </Page>
   );
 }
@@ -111,7 +112,7 @@ function Company({ reference }: { reference: string }) {
               <Card title="Their staff" flush actions={can('saas.tenants.manage') && <Button small kind="plain" onClick={() => ask({ title: 'Invite another owner', fields: [{ name: 'name', label: 'Name', required: true }, { name: 'email', label: 'Email', type: 'email', required: true }], button: 'Send invitation', path: on + '/owners' })}>Invite owner</Button>}>
                 <Table rows={t.people as Json[]} id={(p) => p.id} empty="Nobody yet." cols={[{ head: 'Name', cell: (p) => <>{p.name}<span className="block text-sm text-soft">{p.email}</span></> }, { head: 'Status', cell: (p) => <Badge code={p.status} /> }, { head: '', cell: (p) => can('saas.impersonate') && p.status === 'ACTIVE' && <Button small kind="quiet" onClick={() => ask({ title: `See the office like ${p.name}`, text: 'You can look for 30 minutes. You cannot change anything. The company sees in its history that you looked.', body: () => ({ user_id: p.id }), reason: 'Reason (at least 10 letters)', button: 'Open', path: on + '/look', done: (r) => { window.location.href = r.url; } })}>Look as</Button> }]} />
               </Card>
-              <Card title="Features the company may use" sub="Then the company switches them on itself.">{t.features.map((f: Json) => <Check key={f.key} label={FEATURE[f.key] ?? word(f.key.toUpperCase())} checked={f.boundary} disabled={act.busy || !can('saas.feature_boundaries.manage')} help={f.effective ? 'Works now' : undefined} onChange={(open) => void act.run('POST', `${on}/features/${f.key}`, { open })} />)}</Card>
+              <Card title="Features the company may use" sub="Then the company switches them on itself.">{t.features.map((f: Json) => <Check on key={f.key} label={FEATURE[f.key] ?? word(f.key.toUpperCase())} checked={f.boundary} disabled={act.busy || !can('saas.feature_boundaries.manage')} help={f.effective ? 'Works now' : undefined} onChange={(open) => void act.run('POST', `${on}/features/${f.key}`, { open })} />)}</Card>
               {t.blocked_agents.length > 0 && <Card title="Blocked agents" flush><Table rows={t.blocked_agents as Json[]} id={(a) => a.ref} empty="" cols={[{ head: 'Agent', cell: (a) => `${a.name} (${a.ref})` }, { head: '', cell: (a) => can('saas.agents.unblock') && <Button small onClick={() => ask({ title: `Unblock ${a.name}`, text: 'The agent becomes "suspended". The company can then activate the agent.', reason: 'Reason (at least 10 letters)', button: 'Unblock', path: `${on}/agents/${a.ref}/unblock` })}>Unblock</Button> }]} /></Card>}
             </div>
           </div>
@@ -139,7 +140,7 @@ function Health() {
       <ErrorNote error={act.error} />
       <Show q={q}>{(d) => (
         <>
-          <div className="grid gap-4 grid-cols-2 xl:grid-cols-4">{['database', 'cache', 'queue', 'files'].map((k) => <Tile key={k} label={word(k.toUpperCase())} sub={d.deep[k].error ?? `${d.deep[k].ms} ms`}><Badge kind={d.deep[k].ok ? 'good' : 'bad'}>{d.deep[k].ok ? 'Works' : 'Does not work'}</Badge></Tile>)}</div>
+          <div className="grid gap-4 grid-cols-2 xl:grid-cols-4">{['database', 'cache', 'queue', 'files'].map((k) => <Tile key={k} icon={({ database: 'server', cache: 'pulse', queue: 'swap', files: 'image' } as const)[k as 'cache']} hue="teal" label={word(k.toUpperCase())} sub={d.deep[k].error ?? `${d.deep[k].ms} ms`}><Badge kind={d.deep[k].ok ? 'good' : 'bad'}>{d.deep[k].ok ? 'Works' : 'Does not work'}</Badge></Tile>)}</div>
           <Card title="Money checks" sub="They count every balance again from the start and compare." flush><Table rows={d.suites as Json[]} id={(s) => s.suite} empty="Not run yet. The first run comes by itself within 15 minutes." cols={[{ head: 'Check', cell: (s) => word(s.suite.toUpperCase()) }, { head: 'Result', cell: (s) => <Badge kind={s.error || s.mismatches ? 'bad' : 'good'}>{s.error ?? (s.mismatches ? `${s.mismatches} differences` : 'Everything matches')}</Badge> }, { head: 'When', cell: (s) => <Time at={s.at} /> }, { head: '', cell: (s) => may && <Button small kind="quiet" busy={act.busy} onClick={() => void act.run('POST', '/health/check', { suite: s.suite })}>Check now</Button> }]} /></Card>
           {d.mismatches.length > 0 && <Card title="Differences" flush><Table rows={d.mismatches as Json[]} id={(_, i) => i} empty="" cols={[{ head: 'What', cell: (m) => m.summary }, { head: 'Company', cell: (m) => m.company ?? '–' }, { head: 'Facts', cell: (m) => <span className="text-sm">{facts(m.evidence)}</span> }, { head: 'Since', cell: (m) => <Time at={m.since} /> }]} /></Card>}
           <div className="grid gap-5 lg:grid-cols-2 items-start">
@@ -190,7 +191,7 @@ function Methods() {
   const can = useCan();
   const ask = useAsk();
   const edit = (m?: Json) => ask({ title: m ? m.name : 'New payment method', fields: [...(m ? [] : [{ name: 'code', label: 'Code (capital letters)', required: true, placeholder: 'NEW_BANK', help: 'It cannot change later' }]), { name: 'name', label: 'Name', value: m?.name, required: true }, { name: 'active', label: 'Can be used', type: 'check', value: m?.active ?? true }, { name: 'deposits', label: 'For deposits', type: 'check', value: m?.deposits ?? true }, { name: 'withdrawals', label: 'For withdrawals', type: 'check', value: m?.withdrawals ?? true }, { name: 'maintenance', label: 'Closed for a short time, for every company', type: 'check', value: m?.maintenance ?? false }, { name: 'min', label: 'Smallest amount', value: m?.min ?? '', help: 'For example 100.00. Empty: no own limit' }, { name: 'max', label: 'Largest amount', value: m?.max ?? '' }, { name: 'instructions', label: 'Help text for players', type: 'area', value: m?.instructions ?? '' }, { name: 'number_format', label: 'Rule for account numbers (regular expression)', value: m?.number_format ?? '', help: 'A technical person should change this' }, { name: 'order', label: 'Place in the list', type: 'number', value: m?.order ?? 100 }], body: (v) => ({ code: m?.code, ...v }), button: 'Save', path: '/methods' });
-  return <Page title="Payment methods" sub="Banks and wallets for all companies. A company can still switch one off for itself." actions={can('saas.methods.catalog') && <Button onClick={() => edit()}>New method</Button>}><Show q={q}>{(r) => <Card flush><Table rows={r} id={(m) => m.code} empty="None." cols={[{ head: 'Name', cell: (m) => m.name }, { head: 'Code', cell: (m) => <code>{m.code}</code> }, { head: 'Status', cell: (m) => <Badge kind={m.active ? (m.maintenance ? 'warn' : 'good') : 'plain'}>{m.active ? (m.maintenance ? 'Closed for a short time' : 'On') : 'Off'}</Badge> }, { head: 'For', cell: (m) => [m.deposits && 'Deposits', m.withdrawals && 'Withdrawals'].filter(Boolean).join(', ') || '–' }, { head: '', cell: (m) => can('saas.methods.catalog') && <Button small kind="plain" onClick={() => edit(m)}>Change</Button> }]} /></Card>}</Show></Page>;
+  return <Page title="Payment methods" sub="Banks and wallets for all companies. A company can still switch one off for itself." actions={can('saas.methods.catalog') && <Button onClick={() => edit()}>New method</Button>}><Show q={q}>{(r) => <Card flush><Table rows={r} id={(m) => m.code} empty="None." cols={[{ head: 'Name', cell: (m) => <Bank m={m} /> }, { head: 'Code', cell: (m) => <code>{m.code}</code> }, { head: 'Status', cell: (m) => <Badge kind={m.active ? (m.maintenance ? 'warn' : 'good') : 'plain'}>{m.active ? (m.maintenance ? 'Closed for a short time' : 'On') : 'Off'}</Badge> }, { head: 'For', cell: (m) => [m.deposits && 'Deposits', m.withdrawals && 'Withdrawals'].filter(Boolean).join(', ') || '–' }, { head: '', cell: (m) => can('saas.methods.catalog') && <Button small kind="plain" onClick={() => edit(m)}>Change</Button> }]} /></Card>}</Show></Page>;
 }
 function Providers() {
   const q = useGet<Json[]>('/providers');

@@ -2,11 +2,13 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'wouter';
 import { money, type Json } from '../shared/api';
 import { useAsk, type AskField } from '../shared/ask';
+import { Bank } from '../shared/bank';
 import { DayBars, Tile } from '../shared/chart';
+import { Icon, iconAt } from '../shared/icons';
 import { Proof, Timeline } from '../shared/parts';
 import { Show, useAction, useGet, useList } from '../shared/query';
 import { long } from '../shared/time';
-import { Amount, Badge, Button, Card, Countdown, Dialog, Empty, ErrorNote, Facts, More, Note, Page, Select, Table, Tabs, Time, type Col } from '../shared/ui';
+import { Amount, Badge, Button, Card, Countdown, Dialog, Empty, ErrorNote, Face, Facts, More, Note, Page, Select, Table, Tabs, Time, type Col } from '../shared/ui';
 import { word } from '../shared/words';
 import { useCan } from './can';
 
@@ -36,14 +38,14 @@ export function Dashboard({ q }: { q: any }) {
         const here = d.presence;
         return (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <Tile label="Deposits today" sub={`${d.today.deposits} confirmed${d.today.deposit_seconds != null ? `, usually in ${long(d.today.deposit_seconds)}` : ''}`}><Amount m={d.today.deposit_amount} /></Tile>
-              <Tile label="Withdrawals today" sub={`${d.today.withdrawals} paid${d.today.withdrawal_seconds != null ? `, usually in ${long(d.today.withdrawal_seconds)}` : ''}`}><Amount m={d.today.withdrawal_amount} /></Tile>
-              {d.today.agent_balances && <Tile label="Balance of all agents" sub="Together they can take deposits up to this"><Amount m={d.today.agent_balances} /></Tile>}
-              <Tile label="Agents online" sub={`${here.BUSY ?? 0} busy, ${(here.IDLE ?? 0) + (here.AWAY ?? 0)} idle or away, ${here.OFFLINE ?? 0} offline`}>{here.ONLINE ?? 0}</Tile>
+            <div className="grid gap-3 sm:gap-4 grid-cols-2 xl:grid-cols-4">
+              <Tile icon="deposit" hue="blue" label="Deposits today" sub={`${d.today.deposits} confirmed${d.today.deposit_seconds != null ? `, usually in ${long(d.today.deposit_seconds)}` : ''}`}><Amount m={d.today.deposit_amount} /></Tile>
+              <Tile icon="withdrawal" hue="orange" label="Withdrawals today" sub={`${d.today.withdrawals} paid${d.today.withdrawal_seconds != null ? `, usually in ${long(d.today.withdrawal_seconds)}` : ''}`}><Amount m={d.today.withdrawal_amount} /></Tile>
+              {d.today.agent_balances && <Tile icon="wallet" hue="teal" label="Balance of all agents" sub="Together they can take deposits up to this"><Amount m={d.today.agent_balances} /></Tile>}
+              <Tile icon="agents" hue="violet" label="Agents online" sub={`${here.BUSY ?? 0} busy, ${(here.IDLE ?? 0) + (here.AWAY ?? 0)} idle or away, ${here.OFFLINE ?? 0} offline`}>{here.ONLINE ?? 0}</Tile>
             </div>
             <div className="grid gap-5 xl:grid-cols-[1fr_1.6fr] items-start">
-              <Card title="Needs somebody" flush>{todo.length === 0 ? <Empty>Nothing is waiting for you.</Empty> : <ul className="divide-y divide-line">{todo.map(([t, n, to, k]) => <li key={t}><Link href={to} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-raise">{t}<Badge kind={k}>{n}</Badge></Link></li>)}</ul>}</Card>
+              <Card title="Needs somebody" flush>{todo.length === 0 ? <Empty>Nothing is waiting for you.</Empty> : <ul className="divide-y divide-line">{todo.map(([t, n, to, k]) => <li key={t}><Link href={to} className="flex items-center gap-3.5 px-5 py-2 hover:bg-raise font-medium leading-snug"><span className={`size-9 rounded-xl grid place-items-center shrink-0 ${k === 'bad' ? 'bg-badbg text-bad' : k === 'warn' ? 'bg-warnbg text-warn' : 'bg-infobg text-info'}`}><Icon name={iconAt(to.split('?')[0]) ?? 'info'} /></span><span className="flex-1 min-w-0">{t}</span><Badge kind={k}>{n}</Badge><Icon name="next" className="size-4 text-soft" /></Link></li>)}</ul>}</Card>
               <DayBars title="Last 14 days" sub="Amounts that were completed" amounts={d.currency} rows={d.days} series={[{ key: 'deposits', label: 'Deposits' }, { key: 'withdrawals', label: 'Withdrawals' }]} />
             </div>
           </>
@@ -69,8 +71,8 @@ export function Filters({ v, set, tabs, text, methods, extra }: { v: Json; set: 
   return (
     <div className="space-y-3 no-print">
       {tabs && <Tabs items={tabs} value={v.show || tabs[0][0]} onChange={(x) => set('show', x === tabs[0][0] ? '' : x)} />}
-      <div className="grid gap-2 grid-cols-2 lg:grid-cols-5">
-        {text?.map(([k, l]) => <Line key={k} label={l} value={v[k]} onChange={(x) => set(k, x)} />)}
+      <div className="filters grid gap-2 grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]">
+        {text?.map(([k, l]) => <div key={k} className={text.length === 1 ? 'col-span-2' : ''}><Line label={l} value={v[k]} onChange={(x) => set(k, x)} /></div>)}
         {methods && <Select aria-label="Method" options={[['', 'Every method'], ...(m.data ?? []).map((x) => [x.code, x.name] as [string, string])]} value={v.method} onChange={(e) => set('method', e.target.value)} />}
         {'from' in v && <input className="field" type="date" aria-label="From day" value={v.from} onChange={(e) => set('from', e.target.value)} />}{'to' in v && <input className="field" type="date" aria-label="To day" value={v.to} onChange={(e) => set('to', e.target.value)} />}
         {extra}
@@ -81,8 +83,8 @@ export function Filters({ v, set, tabs, text, methods, extra }: { v: Json; set: 
 export function ListCard({ q, cols, open, empty, id = (r) => r.reference ?? r.id }: { q: any; cols: Col<Json>[]; open?: (r: Json) => void; empty: string; id?: (r: Json) => any }) {
   return <Card flush>{q.error ? <div className="p-4"><ErrorNote error={q.error} retry={() => void q.refetch()} /></div> : q.isPending ? <div className="py-14 text-center text-soft"><span className="spin" role="status" aria-label="Loading" /></div> : <Table rows={q.rows as Json[]} cols={cols} open={open} empty={empty} id={id} />}<More q={q} /></Card>;
 }
-export const AgentLink = ({ a }: { a: Json | null | undefined }) => (a ? <Link href={'/agents/' + a.ref} className="underline decoration-line underline-offset-4">{a.name}</Link> : <>–</>);
-const player = (x: Json) => <>{x.player.name ?? x.player.id}{x.player.name && <span className="block text-sm text-soft">{x.player.id}</span>}</>;
+export const AgentLink = ({ a }: { a: Json | null | undefined }) => (a ? <Link href={'/agents/' + a.ref} className="inline-flex items-center gap-2 align-middle"><Face name={a.name} /><span className="underline decoration-line underline-offset-4">{a.name}</span></Link> : <>–</>);
+const player = (x: Json) => <span className="inline-block sm:whitespace-nowrap">{x.player.name ?? x.player.id}{x.player.name && <span className="block text-sm text-soft">{x.player.id}</span>}</span>;
 const FILTERS = ['show', 'q', 'agent', 'player', 'method', 'from', 'to'];
 const TEXTS: [string, string][] = [['q', 'Number (DP, WD, MD)'], ['agent', 'Agent number (AG-)'], ['player', 'Player ID']];
 
@@ -95,7 +97,7 @@ export function Deposits() {
       <Filters v={v} set={set} text={TEXTS} methods tabs={[['', 'All'], ['open', 'Open'], ['waiting_for_agent', 'Agent must answer'], ['stuck', 'No clear answer'], ['confirmed', 'Confirmed'], ['not_paid', 'Not paid'], ['customized', 'Other amount'], ['reversed', 'Taken back']]} />
       <ListCard q={q} open={(r) => go('/deposits/' + r.reference)} empty="No deposits here." cols={[
         { head: 'Number', cell: (r) => r.reference }, { head: 'Status', cell: (r) => <><Badge code={r.status} />{r.late && <> <Badge kind="bad">Late</Badge></>}</> }, { head: 'Amount', r: true, cell: (r) => <><Amount m={r.confirmed_amount ?? r.requested_amount} />{r.customization !== 'NONE' && <span className="block text-sm text-soft">asked {money(r.requested_amount)}</span>}</> },
-        { head: 'Player', cell: player }, { head: 'Agent', cell: (r) => <AgentLink a={r.agent} /> }, { head: 'Method', cell: (r) => r.method.name }, { head: 'Started', cell: (r) => <Time at={r.created_at} /> }]} />
+        { head: 'Player', cell: player }, { head: 'Agent', cell: (r) => <AgentLink a={r.agent} /> }, { head: 'Method', cell: (r) => <Bank m={r.method} /> }, { head: 'Started', cell: (r) => <Time at={r.created_at} /> }]} />
     </Page>
   );
 }
@@ -137,7 +139,7 @@ export function Deposit({ reference }: { reference: string }) {
           )}
           <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr] items-start">
             <div className="space-y-5">
-              <Card title="Details"><Facts items={[['Asked amount', <Amount m={d.requested_amount} />], d.confirmed_amount && ['Confirmed amount', <Amount m={d.confirmed_amount} />], ['Player', player(d)], ['Agent', <AgentLink a={d.agent} />], ['Method', d.method.name], ['Paid to', d.paid_to ? `${d.paid_to.holder}, ${d.paid_to.number}` : '–'], ['Bank reference', d.payment_reference], 'proof' in d && ['Picture from player', <Proof file={d.proof} />], ['Started', <Time at={d.created_at} style="full" />], ['Time to pay ended', <Time at={d.expires_at} style="full" />], ['Player said "paid"', <Time at={d.submitted_at} style="full" />], ['Finished', <Time at={d.finalized_at} style="full" />], d.failure_code && ['Code', d.failure_code]]} /></Card>
+              <Card title="Details"><Facts items={[['Asked amount', <Amount m={d.requested_amount} />], d.confirmed_amount && ['Confirmed amount', <Amount m={d.confirmed_amount} />], ['Player', player(d)], ['Agent', <AgentLink a={d.agent} />], ['Method', <Bank m={d.method} />], ['Paid to', d.paid_to ? `${d.paid_to.holder}, ${d.paid_to.number}` : '–'], ['Bank reference', d.payment_reference], 'proof' in d && ['Picture from player', <Proof file={d.proof} />], ['Started', <Time at={d.created_at} style="full" />], ['Time to pay ended', <Time at={d.expires_at} style="full" />], ['Player said "paid"', <Time at={d.submitted_at} style="full" />], ['Finished', <Time at={d.finalized_at} style="full" />], d.failure_code && ['Code', d.failure_code]]} /></Card>
               <Notes reference={reference} notes={d.notes} />
             </div>
             <div className="space-y-5"><Card title="What happened"><Timeline items={d.timeline} /></Card><Side d={d} /></div>
@@ -163,7 +165,7 @@ export function Searches() {
       {one && (
         <Dialog open wide onClose={() => setRef(null)} title={one.reference}>
           <div className="space-y-4">
-            <Facts items={[['Amount', <Amount m={one.amount} />], ['Method', one.method.name], ['Deposit', <Link className="underline underline-offset-4" href={'/deposits/' + one.deposit.reference}>{one.deposit.reference}</Link>], ['Order number of the site', one.order_number ?? '–'], ['Agent', <AgentLink a={one.agent} />], ['Bank reference', one.bank_reference ?? '–'], ['Pictures', one.pictures.length ? <span className="flex flex-wrap gap-2">{one.pictures.map((f: Json, i: number) => <Proof key={f.ref} file={f} label={`Picture ${i + 1}`} />)}</span> : '–'], one.note && ['Note of the site', one.note], one.agent_note && ['Note of the agent', one.agent_note], one.staff_note && ['Decision', one.staff_note], one.found && ['Added', <Link className="underline underline-offset-4" href={'/manual-deposits/' + one.found.reference}>{money(one.found.amount)}</Link>]]} />
+            <Facts items={[['Amount', <Amount m={one.amount} />], ['Method', <Bank m={one.method} />], ['Deposit', <Link className="underline underline-offset-4" href={'/deposits/' + one.deposit.reference}>{one.deposit.reference}</Link>], ['Order number of the site', one.order_number ?? '–'], ['Agent', <AgentLink a={one.agent} />], ['Bank reference', one.bank_reference ?? '–'], ['Pictures', one.pictures.length ? <span className="flex flex-wrap gap-2">{one.pictures.map((f: Json, i: number) => <Proof key={f.ref} file={f} label={`Picture ${i + 1}`} />)}</span> : '–'], one.note && ['Note of the site', one.note], one.agent_note && ['Note of the agent', one.agent_note], one.staff_note && ['Decision', one.staff_note], one.found && ['Added', <Link className="underline underline-offset-4" href={'/manual-deposits/' + one.found.reference}>{money(one.found.amount)}</Link>]]} />
             {!one.closed_at && <><p>{one.status === 'OPEN' ? 'The agent has not answered yet.' : 'The agent says the money is not there.'} {one.agent_may_add ? 'If the money is there, the agent adds it by hand in the agent app. Then this search closes by itself.' : 'If the money is there: this agent may not add it yet. First switch on "Manual deposits" in the settings, and allow it for this agent.'}</p>{can('deposits.resolve_on_behalf_pnf') && <Button kind="danger" onClick={() => { setRef(null); ask({ title: 'The money is not there', facts: [['Amount', <Amount m={one.amount} />], ['Player', one.player.id], ['Agent', one.agent?.name]], text: 'The search ends and the betting site is told.', reason: 'What did you check?', danger: true, button: 'Not found', path: `/payment-searches/${one.reference}/not-found`, done: 'The betting site is told.' }); }}>The money is not there</Button>}</>}
           </div>
         </Dialog>
@@ -189,7 +191,7 @@ export function Manual({ reference }: { reference: string }) {
     <Show q={q}>{(d) => (
       <Page title={reference} back={<Back to="/manual-deposits">Manual deposits</Back>} sub={<Badge code={d.status} />}>
         <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr] items-start">
-          <div className="space-y-5"><Card title="Details"><Facts items={[['Amount', <Amount m={d.amount} />], ['Player', player(d)], ['Agent', <AgentLink a={d.agent} />], ['Method', d.method.name], ['Bank reference', d.payment_reference], ['Reason', word(d.reason)], ['Earlier deposit', d.related_deposit ? <Link className="underline" href={'/deposits/' + d.related_deposit}>{d.related_deposit}</Link> : '–'], ['Finished', <Time at={d.finalized_at} style="full" />], d.failure_code && ['Code', d.failure_code]]} /></Card><Notes reference={reference} notes={d.notes} /></div>
+          <div className="space-y-5"><Card title="Details"><Facts items={[['Amount', <Amount m={d.amount} />], ['Player', player(d)], ['Agent', <AgentLink a={d.agent} />], ['Method', <Bank m={d.method} />], ['Bank reference', d.payment_reference], ['Reason', word(d.reason)], ['Earlier deposit', d.related_deposit ? <Link className="underline" href={'/deposits/' + d.related_deposit}>{d.related_deposit}</Link> : '–'], ['Finished', <Time at={d.finalized_at} style="full" />], d.failure_code && ['Code', d.failure_code]]} /></Card><Notes reference={reference} notes={d.notes} /></div>
           <div className="space-y-5"><Card title="What happened"><Timeline items={d.timeline} /></Card><Side d={d} /></div>
         </div>
       </Page>
@@ -204,7 +206,7 @@ export function Withdrawals() {
   return (
     <Page title="Withdrawals">
       <Filters v={v} set={set} text={TEXTS} methods tabs={[['', 'All'], ['open', 'Open'], ['frozen', 'Frozen'], ['problem', 'Needs a decision'], ['confirmed', 'Paid'], ['cancelled', 'Cancelled']]} />
-      <ListCard q={q} open={(r) => go('/withdrawals/' + r.reference)} empty="No withdrawals here." cols={[{ head: 'Number', cell: (r) => r.reference }, { head: 'Status', cell: (r) => <Badge code={r.status} /> }, { head: 'Amount', r: true, cell: (r) => <Amount m={r.amount} /> }, { head: 'Player', cell: player }, { head: 'Agent', cell: (r) => <AgentLink a={r.agent} /> }, { head: 'Method', cell: (r) => r.method.name }, { head: 'Agents tried', r: true, cell: (r) => r.redirects + (r.agent ? 1 : 0) }, { head: 'Started', cell: (r) => <Time at={r.created_at} /> }]} />
+      <ListCard q={q} open={(r) => go('/withdrawals/' + r.reference)} empty="No withdrawals here." cols={[{ head: 'Number', cell: (r) => r.reference }, { head: 'Status', cell: (r) => <Badge code={r.status} /> }, { head: 'Amount', r: true, cell: (r) => <Amount m={r.amount} /> }, { head: 'Player', cell: player }, { head: 'Agent', cell: (r) => <AgentLink a={r.agent} /> }, { head: 'Method', cell: (r) => <Bank m={r.method} /> }, { head: 'Agents tried', r: true, cell: (r) => r.redirects + (r.agent ? 1 : 0) }, { head: 'Started', cell: (r) => <Time at={r.created_at} /> }]} />
     </Page>
   );
 }
@@ -248,7 +250,7 @@ export function Withdrawal({ reference }: { reference: string }) {
           )}
           <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr] items-start">
             <div className="space-y-5">
-              <Card title="Details"><Facts items={[['Amount', <Amount m={w.amount} />], ['Player', player(w)], ['Agent', <AgentLink a={w.agent} />], ['Method', w.method.name], ['Name on the account', w.destination.holder], ['Account number', <span className="inline-flex flex-wrap gap-2 items-center"><span className="num">{full ?? w.destination.number}</span>{!full && can('withdrawals.view_sensitive') && <Button small kind="quiet" onClick={async () => { const r = await act.run<Json>('POST', `/withdrawals/${reference}/reveal`, undefined, { still: true }); if (r) setFull(r.number); }}>Show all</Button>}</span>], ['Bank transaction number', w.payout_reference], ['Receipt', <Proof file={w.proof} />], w.accept_by && ['Agent must start in', <Countdown to={w.accept_by} />], w.process_by && ['Agent must pay in', <Countdown to={w.process_by} />], ['Started', <Time at={w.created_at} style="full" />], ['Finished', <Time at={w.finalized_at} style="full" />], w.cancel_origin && ['Cancelled by', word(w.cancel_origin)], w.failure_code && ['Code', w.failure_code]]} /></Card>
+              <Card title="Details"><Facts items={[['Amount', <Amount m={w.amount} />], ['Player', player(w)], ['Agent', <AgentLink a={w.agent} />], ['Method', <Bank m={w.method} />], ['Name on the account', w.destination.holder], ['Account number', <span className="inline-flex flex-wrap gap-2 items-center"><span className="num">{full ?? w.destination.number}</span>{!full && can('withdrawals.view_sensitive') && <Button small kind="quiet" onClick={async () => { const r = await act.run<Json>('POST', `/withdrawals/${reference}/reveal`, undefined, { still: true }); if (r) setFull(r.number); }}>Show all</Button>}</span>], ['Bank transaction number', w.payout_reference], ['Receipt', <Proof file={w.proof} />], w.accept_by && ['Agent must start in', <Countdown to={w.accept_by} />], w.process_by && ['Agent must pay in', <Countdown to={w.process_by} />], ['Started', <Time at={w.created_at} style="full" />], ['Finished', <Time at={w.finalized_at} style="full" />], w.cancel_origin && ['Cancelled by', word(w.cancel_origin)], w.failure_code && ['Code', w.failure_code]]} /></Card>
               <Card title="Agents" sub={`Changed ${w.redirects} of at most ${w.max_redirects} times`} flush><Table rows={w.assignments as Json[]} id={(r) => r.version} empty="No agent yet." cols={[{ head: 'Agent', cell: (r) => <AgentLink a={r.agent} /> }, { head: 'Given', cell: (r) => <Time at={r.assigned_at} /> }, { head: 'Taken away', cell: (r) => r.revoked_at ? <><Time at={r.revoked_at} /> <span className="text-soft">{word(r.cause)}</span></> : <Badge kind="good">Now</Badge> }]} /></Card>
               {w.reasons.length > 0 && <Card title="Reasons given" flush><Table rows={w.reasons as Json[]} id={(_, i) => i} empty="" cols={[{ head: 'Reason', cell: (r) => r.label }, { head: 'What it does', cell: (r) => word(r.action) }, { head: 'By', cell: (r) => word(r.by) }, { head: 'When', cell: (r) => <Time at={r.at} /> }]} /></Card>}
               <Notes reference={reference} notes={w.notes} />
