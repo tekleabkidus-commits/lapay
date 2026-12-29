@@ -7,10 +7,12 @@ use App\Kernel\Tenancy\T;
 use App\Modules\Callbacks\Callbacks;
 use App\Modules\Checkout\Credentials;
 use App\Modules\Identity\Realm;
+use App\Modules\Realtime\Realtime;
 use App\Modules\Recovery\Sweeps;
 use App\Modules\Sandbox\Sandbox;
 use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Http;
@@ -139,4 +141,15 @@ it('runs its clock jobs and the health check', function (): void {
     }
     expect(DB::table('system_heartbeats')->whereNotNull('last_error')->pluck('last_error', 'name')->all())->toBe([])->and(DB::table('system_heartbeats')->count())->toBe(16);
     $this->artisan('lalapay:doctor')->expectsOutputToContain('money');
+});
+
+it('goes on when the server for live updates is broken and does not ask it again at once', function (): void {
+    $asked = 0;
+    Broadcast::shouldReceive('connection')->andReturnUsing(function () use (&$asked): never {
+        $asked++;
+        throw new RuntimeException('down');
+    });
+    Realtime::send(['private-platform'], []);
+    Realtime::send(['private-platform'], []);
+    expect($asked)->toBe(1);
 });

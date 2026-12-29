@@ -10,10 +10,14 @@ use App\Kernel\Tenancy\Actor;
 use App\Kernel\Tenancy\Ctx;
 use App\Modules\Notify\Subject;
 use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\Cache;
 
 /** Tells open screens "something changed, read it again". No amounts and no personal data travel this way. */
 final class Realtime implements EventHandler
 {
+    /** After a failure, nobody knocks for half a minute. */
+    private const DOWN = 'realtime:down';
+
     public function handle(Event $event): void
     {
         if (Ctx::tenantOrNull() === null) {
@@ -31,10 +35,14 @@ final class Realtime implements EventHandler
      */
     public static function send(array $channels, array $data): void
     {
+        if (Cache::has(self::DOWN)) {
+            return;
+        }
         try {
             Broadcast::connection()->broadcast($channels, 'changed', $data);
         } catch (\Throwable $e) {
             // Screens also ask by themselves every few seconds.
+            Cache::put(self::DOWN, 1, 30);
             report($e);
         }
     }

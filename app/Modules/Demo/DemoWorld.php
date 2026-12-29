@@ -70,8 +70,15 @@ final class DemoWorld
             }
             $say('Lala Pay people are ready.');
         }, Actor::system());
+        // Nobody is watching yet, so no live messages.
+        config(['broadcasting.default' => 'null']);
         foreach (self::COMPANIES as $slug => [$name, $colour, $ready]) {
-            if (DB::table('tenants')->where('slug', $slug)->exists()) {
+            $old = DB::table('tenants')->where('slug', $slug)->first();
+            if ($old !== null) {
+                // The switches of the agents are written near the end, so they show whether an earlier run was interrupted.
+                if (($ready && $old->limits_confirmed_at === null) || DB::table('agent_feature_allowances')->where('tenant_id', $old->id)->count() < 3 * (count(self::AGENTS) + 1)) {
+                    throw new \RuntimeException("$name was only half made, because an earlier run was interrupted. Attach a new, empty database and start again.");
+                }
                 $say("$name exists already.");
 
                 continue;
