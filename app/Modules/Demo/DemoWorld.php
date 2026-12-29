@@ -49,7 +49,17 @@ final class DemoWorld
 
     private const AGENTS = [['Dawit Haile', 'dawit', '250000.00', ['TELEBIRR' => '0911223344', 'CBE' => '1000123456789']], ['Hana Mulugeta', 'hana', '180000.00', ['TELEBIRR' => '0922334455', 'MPESA' => '0711223344']], ['Selam Tesfaye', 'selam', '90000.00', ['CBE' => '1000987654321']]];
 
+    private const ADMIN = 'owner1@lalapay.invalid';
+
     private ?string $hash = null;
+
+    /** @return array{?string, ?string} the owner's own sign-in name and password for the first administrator, only in a demo */
+    public static function ownAdmin(): array
+    {
+        $own = config('lalapay.demo') ? array_map(static fn (mixed $v): string => trim((string) $v), (array) config('lalapay.demo_admin')) : [];
+
+        return ($own['login'] ?? '') === '' || ($own['password'] ?? '') === '' ? [null, null] : [mb_strtolower($own['login']), $own['password']];
+    }
 
     public static function password(): string
     {
@@ -65,9 +75,15 @@ final class DemoWorld
             throw new \RuntimeException('This database has a company that is not a test company. Demo data is not added here.');
         }
         Ctx::as(null, function () use ($say): void {
-            foreach ([['Lala Pay Owner One', 'owner1'], ['Lala Pay Owner Two', 'owner2']] as [$name, $login]) {
-                $this->person('SAAS', $name, "$login@lalapay.invalid", 'Platform Owner');
+            [$login, $password] = self::ownAdmin();
+            if ($login !== null) {
+                DB::table('saas_users')->where('email', self::ADMIN)->update(['email' => $login]);
             }
+            $first = $this->person('SAAS', 'Lala Pay Owner One', $login ?? self::ADMIN, 'Platform Owner');
+            if ($password !== null && ! Hash::check($password, (string) DB::table('saas_users')->where('id', $first)->value('password_hash'))) {
+                DB::table('saas_users')->where('id', $first)->update(['password_hash' => Hash::make($password), 'failed_login_count' => 0, 'locked_until' => null]);
+            }
+            $this->person('SAAS', 'Lala Pay Owner Two', 'owner2@lalapay.invalid', 'Platform Owner');
             $say('Lala Pay people are ready.');
         }, Actor::system());
         // Nobody is watching yet, so no live messages.
@@ -292,7 +308,7 @@ final class DemoWorld
         $codes = app(SecretStore::class);
         $one = static fn (object $u, string $login): array => ['name' => $u->display_name ?? '', 'login' => $login, 'code' => $u->mfa_secret_ref === null ? '' : Totp::code($codes->get($u->mfa_secret_ref)), 'role' => (string) ($u->role ?? '')];
         $roles = static fn (string $realm): string => "(SELECT string_agg(r.name, ', ') FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_realm = '$realm' AND ur.user_id = u.id)";
-        $out = ['admin' => DB::table('saas_users as u')->where('u.email', 'like', '%.invalid')->where('u.status', 'ACTIVE')->orderBy('u.id')->selectRaw('u.*, '.$roles('SAAS').' AS role')->get()->map(static fn (object $u): array => $one($u, $u->email))->all(), 'companies' => []];
+        $out = ['admin' => DB::table('saas_users as u')->where(static fn ($q) => $q->where('u.email', 'like', '%.invalid')->orWhere('u.email', self::ownAdmin()[0]))->where('u.status', 'ACTIVE')->orderBy('u.id')->selectRaw('u.*, '.$roles('SAAS').' AS role')->get()->map(static fn (object $u): array => $one($u, $u->email))->all(), 'companies' => []];
         foreach (DB::table('tenants')->where('is_demo', true)->whereIn('slug', array_keys(self::COMPANIES))->orderBy('id')->get() as $t) {
             $out['companies'][] = ['name' => $t->name, 'slug' => $t->slug, 'status' => $t->status, 'limits' => $t->limits_confirmed_at !== null,
                 'staff' => DB::table('tenant_users as u')->where('u.tenant_id', $t->id)->where('u.email', 'like', '%.invalid')->where('u.status', 'ACTIVE')->orderBy('u.id')->selectRaw('u.*, '.$roles('TENANT').' AS role')->get()->map(static fn (object $u): array => $one($u, $u->email))->all(),

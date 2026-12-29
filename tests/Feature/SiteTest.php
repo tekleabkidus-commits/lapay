@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Http\Site\Pages;
 use App\Modules\Demo\DemoWorld;
+use App\Modules\Identity\Auth;
+use App\Modules\Identity\Realm;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\Yaml\Yaml;
@@ -95,4 +97,21 @@ it('opens the demo payment window on a new address too', function (): void {
     app(DemoWorld::class)->build(fn () => null);
     $id = DB::table('tenants')->where('slug', 'habesha')->value('id');
     expect(DB::table('iframe_allowed_origins')->where(['tenant_id' => $id, 'origin' => 'https://new.example.test'])->count())->toBe(1);
+});
+
+it('gives the first demo administrator the name and password from the settings, and keeps the code', function (): void {
+    World::make();
+    DB::table('tenants')->where('is_demo', false)->update(['is_demo' => true]);
+    config(['lalapay.demo' => true, 'lalapay.demo_key' => 'a-long-demo-key']);
+    app(DemoWorld::class)->build(fn () => null);
+    $id = DB::table('saas_users')->where('email', 'owner1@lalapay.invalid')->value('id');
+    config(['lalapay.demo_admin' => ['login' => 'Me@example.test', 'password' => '1234']]);
+    app(DemoWorld::class)->build(fn () => null);
+    app(DemoWorld::class)->build(fn () => null);
+    expect(DB::table('saas_users')->where('email', 'me@example.test')->value('id'))->toBe($id)
+        ->and(DB::table('saas_users')->where('email', 'owner1@lalapay.invalid')->exists())->toBeFalse()
+        ->and(array_column(DemoWorld::accounts()['admin'], 'login'))->toContain('me@example.test')
+        ->and(app(Auth::class)->login(Realm::Saas, null, 'me@example.test', '1234', null)['mfa'])->toBe('REQUIRED');
+    config(['lalapay.demo' => false]);
+    expect(DemoWorld::ownAdmin())->toBe([null, null]);
 });

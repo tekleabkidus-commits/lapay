@@ -44,7 +44,7 @@ final class DemoSite
             return response()->view('demo.door', ['title' => 'Demo', 'wrong' => $request->query('wrong') === '1']);
         }
 
-        return response()->view('demo.accounts', ['title' => 'Demo', 'world' => DemoWorld::accounts(), 'password' => DemoWorld::password(), 'left' => 30 - time() % 30])->header('Cache-Control', 'no-store, private');
+        return response()->view('demo.accounts', ['title' => 'Demo', 'world' => DemoWorld::accounts(), 'password' => DemoWorld::password(), 'own' => DemoWorld::ownAdmin()[0], 'left' => 30 - time() % 30])->header('Cache-Control', 'no-store, private');
     }
 
     public function open(Request $request): RedirectResponse

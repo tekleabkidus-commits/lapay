@@ -99,6 +99,7 @@ Two secrets (**Organization > Settings > Secrets**, then link them to the enviro
 |---|---|
 | `DB_APP_PASSWORD` | 40 random letters and digits |
 | `LALAPAY_DEMO_KEY` | at least 12 characters. It opens the page with the demo sign-ins |
+| `LALAPAY_DEMO_ADMIN_LOGIN`, `LALAPAY_DEMO_ADMIN_PASSWORD` | optional, demo only: your own sign-in name and password for the first administrator |
 
 **Never add `-pooler` to `DB_HOST`.**
 
