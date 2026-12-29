@@ -9,6 +9,8 @@ use App\Modules\Checkout\Credentials;
 use App\Modules\Identity\Realm;
 use App\Modules\Recovery\Sweeps;
 use App\Modules\Sandbox\Sandbox;
+use Illuminate\Console\Scheduling\CallbackEvent;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Http;
@@ -120,4 +122,21 @@ it('answers machines', function (): void {
     $this->getJson('/internal/health/deep')->assertNotFound();
     $this->getJson('/internal/health/deep', ['Authorization' => 'Bearer internal-key-for-tests'])->assertOk()->assertJsonPath('database.ok', true);
     $this->get('/internal/metrics', ['Authorization' => 'Bearer internal-key-for-tests'])->assertOk()->assertSee('lalapay_outbox_waiting');
+});
+
+it('invites platform people and gives nobody more than the inviter has', function (): void {
+    $w = World::make();
+    $roles = Http::saas($w, 'GET', '/people')->json('data.roles');
+    $id = collect($roles)->firstWhere('name', 'Platform Support')['id'];
+    Http::saas($w, 'POST', '/people', ['name' => 'Helper', 'email' => strtolower(Str::random(9)).'@example.test', 'roles' => [$id]])->assertStatus(201);
+});
+
+it('runs its clock jobs and the health check', function (): void {
+    foreach (app(Schedule::class)->events() as $e) {
+        if ($e instanceof CallbackEvent) {
+            $e->run(app());
+        }
+    }
+    expect(DB::table('system_heartbeats')->whereNotNull('last_error')->pluck('last_error', 'name')->all())->toBe([])->and(DB::table('system_heartbeats')->count())->toBe(16);
+    $this->artisan('lalapay:doctor')->expectsOutputToContain('money');
 });

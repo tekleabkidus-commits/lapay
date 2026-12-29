@@ -17,6 +17,9 @@ final class Watch implements EventHandler
 {
     public function handle(Event $event): void
     {
+        if (Ctx::tenantOrNull() === null) {
+            return; // Changes among Lala Pay's own people; the audit trail has them.
+        }
         if ($event->type === 'registry.duplicate_rejected' || $event->type === 'registry.reference_reused') {
             [$type, $id] = $this->person($event->resourceType, $event->resourceId);
             $this->signal('S1', $type, $id, ['what' => $event->type, 'resource' => $event->resourceType, 'resource_id' => $event->resourceId]);
