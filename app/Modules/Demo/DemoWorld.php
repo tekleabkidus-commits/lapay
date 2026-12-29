@@ -76,7 +76,7 @@ final class DemoWorld
         }
         Ctx::as(null, function () use ($say): void {
             [$login, $password] = self::ownAdmin();
-            if ($login !== null) {
+            if ($login !== null && ! DB::table('saas_users')->where('email', $login)->exists()) {
                 DB::table('saas_users')->where('email', self::ADMIN)->update(['email' => $login]);
             }
             $first = $this->person('SAAS', 'Lala Pay Owner One', $login ?? self::ADMIN, 'Platform Owner');

@@ -13,6 +13,7 @@ use App\Kernel\Tenancy\Ctx;
 use App\Kernel\Tenancy\T;
 use App\Modules\Checkout\CheckoutSessions;
 use App\Modules\Demo\DemoWorld;
+use App\Modules\Demo\OpenDemo;
 use App\Modules\Tenancy\Branding;
 use App\Modules\Tenancy\Settings;
 use App\Modules\Views\ProviderView;
@@ -44,7 +45,7 @@ final class DemoSite
             return response()->view('demo.door', ['title' => 'Demo', 'wrong' => $request->query('wrong') === '1']);
         }
 
-        return response()->view('demo.accounts', ['title' => 'Demo', 'world' => DemoWorld::accounts(), 'password' => DemoWorld::password(), 'own' => DemoWorld::ownAdmin()[0], 'left' => 30 - time() % 30])->header('Cache-Control', 'no-store, private');
+        return response()->view('demo.accounts', ['title' => 'Demo', 'world' => DemoWorld::accounts(), 'password' => DemoWorld::password(), 'own' => DemoWorld::ownAdmin(), 'open' => OpenDemo::on(), 'left' => 30 - time() % 30])->header('Cache-Control', 'no-store, private');
     }
 
     public function open(Request $request): RedirectResponse
@@ -110,7 +111,7 @@ final class DemoSite
         usort($rows, static fn (array $a, array $b): int => $b['created_at'] <=> $a['created_at']);
         $checkout = Pages::origin((string) config('lalapay.urls.checkout'));
 
-        return response()->view('demo.bet', ['title' => Settings::tenant()->name, 'brand' => Branding::wire(), 'slug' => $slug, 'player' => $player, 'players' => DemoWorld::PLAYERS, 'wallet' => $wallet, 'currency' => trim(Settings::currency()), 'rows' => array_slice($rows, 0, 8), 'window' => $window, 'direction' => $direction, 'problem' => $problem], $problem === null ? 200 : 422)
+        return response()->view('demo.bet', ['title' => Settings::tenant()->name, 'brand' => Branding::wire(), 'slug' => $slug, 'player' => $player, 'players' => DemoWorld::PLAYERS, 'wallet' => $wallet, 'currency' => trim(Settings::currency()), 'rows' => array_slice($rows, 0, 8), 'window' => $window, 'direction' => $direction, 'problem' => $problem, 'open' => OpenDemo::on()], $problem === null ? 200 : 422)
             ->header('Content-Security-Policy', SecurityHeaders::policy("'none'", "'self'".($checkout === '' ? '' : ' '.$checkout)))->header('Cache-Control', 'no-store, private');
     }
 
@@ -136,7 +137,7 @@ final class DemoSite
 
     public static function inside(Request $request): bool
     {
-        return self::on() && hash_equals(self::pass(), (string) $request->cookies->get('lp_demo'));
+        return OpenDemo::on() || (self::on() && hash_equals(self::pass(), (string) $request->cookies->get('lp_demo')));
     }
 
     public static function on(): bool

@@ -6,6 +6,7 @@ namespace App\Http\Site;
 
 use App\Kernel\Http\SecurityHeaders;
 use App\Kernel\Tenancy\Ctx;
+use App\Modules\Demo\OpenDemo;
 use App\Modules\Files\Files;
 use App\Modules\Tenancy\Branding;
 use Illuminate\Http\JsonResponse;
@@ -89,7 +90,7 @@ final class Apps
 
     private function page(string $app, string $title, ?string $manifest = null, string $parents = "'none'", string $frames = "'none'"): Response
     {
-        return response()->view('app', ['app' => $app, 'title' => $title, 'manifest' => $manifest])
+        return response()->view('app', ['app' => $app, 'title' => $title, 'manifest' => $manifest, 'open' => OpenDemo::on()])
             ->header('Content-Security-Policy', SecurityHeaders::policy($parents, $frames))->header('Cache-Control', 'no-cache, private')->header('X-Robots-Tag', 'noindex');
     }
 

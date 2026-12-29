@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Modules\Demo\OpenDemo;
 use App\Modules\Files\Files;
 use App\Modules\Files\Scanner;
 use App\Modules\Ops\Health;
@@ -33,6 +34,7 @@ final class Doctor extends Command
         $this->check('application', static fn (): array => match (true) {
             $live && config('app.debug') => ['PROBLEM', 'APP_DEBUG must be false.'],
             $live && ! str_starts_with((string) config('app.url'), 'https://') => ['PROBLEM', 'APP_URL must start with https://'],
+            OpenDemo::on() => ['WARNING', 'The demo is OPEN: everybody with the address can enter, the administration too. Never use this with real money or real people.'],
             $demo => ['WARNING', 'Demo is ON: demo passwords are shown on /demo to people with the key. Never use this with real money.'.(strlen((string) config('lalapay.demo_key')) < 12 ? ' LALAPAY_DEMO_KEY is missing or short, so /demo stays closed.' : '')],
             default => ['OK', (string) config('app.url')],
         });

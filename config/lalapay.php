@@ -6,6 +6,8 @@ return [
     'name' => env('BRAND_NAME', 'Lala Pay'),
     'demo' => (bool) env('LALAPAY_DEMO', false),
     'demo_key' => env('LALAPAY_DEMO_KEY'),
+    // Everybody may try the demo: one-tap sign-in, no codes, no key. See OpenDemo.
+    'demo_open' => (bool) env('LALAPAY_DEMO_OPEN', false),
     // Another sign-in name and password for the first demo administrator. The 6-digit code stays.
     'demo_admin' => ['login' => env('LALAPAY_DEMO_ADMIN_LOGIN'), 'password' => env('LALAPAY_DEMO_ADMIN_PASSWORD')],
     // Lets a monitoring service read /internal/health/deep and /internal/metrics.

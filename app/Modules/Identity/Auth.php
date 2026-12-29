@@ -11,6 +11,7 @@ use App\Kernel\Security\SecretStore;
 use App\Kernel\Security\Totp;
 use App\Kernel\Tenancy\Actor;
 use App\Kernel\Tenancy\Ctx;
+use App\Modules\Demo\OpenDemo;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -29,7 +30,8 @@ final class Auth
         $tenant = $realm === Realm::Saas ? null : DB::table('tenants')->where('slug', $tenantSlug)->first();
         $user = $realm !== Realm::Saas && $tenant === null ? null : $this->byLogin($realm, $tenant?->id, $login);
         $ok = Hash::check($password, $user->password_hash ?? '$2y$12$C6UzMDM.H6dfI/f/IKcEeO5uZ0rMF6sWyqj5zjpg0b0z8R1b4Vb7W') && $user !== null;
-        $locked = $user !== null && $user->locked_until !== null && strtotime($user->locked_until) > time();
+        $open = $user !== null && OpenDemo::person($user->email);
+        $locked = $user !== null && ! $open && $user->locked_until !== null && strtotime($user->locked_until) > time();
 
         if ($user !== null && ! $ok && ! $locked) {
             $this->failure($realm, $user);
@@ -45,7 +47,7 @@ final class Auth
         if (Hash::needsRehash($user->password_hash)) {
             DB::table($realm->table())->where('id', $user->id)->update(['password_hash' => Hash::make($password)]);
         }
-        $mfaNeeded = $user->mfa_enrolled || $this->mfaMandatory($realm, $tenant?->id);
+        $mfaNeeded = ! $open && ($user->mfa_enrolled || $this->mfaMandatory($realm, $tenant?->id));
         [$token, $sid] = $this->sessions->open($realm, $userId, $tenant?->id, ! $mfaNeeded, $device);
         Ctx::as($tenant?->id, fn () => Trail::security('login', 'user', $userId, ['realm' => $realm->value]), new Actor($realm->value, $userId, $sid));
 
@@ -188,6 +190,9 @@ final class Auth
     public function changePassword(Realm $realm, int $userId, int $sessionId, string $current, string $new): void
     {
         $user = $this->byId($realm, $userId);
+        if (OpenDemo::person($user->email)) {
+            throw DomainError::because('FORBIDDEN', 'shared demo password'); // one visitor must not lock out the others
+        }
         if (! Hash::check($current, $user->password_hash)) {
             throw DomainError::validation(['current_password' => 'INVALID']);
         }

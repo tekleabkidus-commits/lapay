@@ -11,6 +11,7 @@ Route::prefix('auth/v1')->controller(AuthController::class)->group(static functi
         Route::prefix($name)->group(static function () use ($name, $realm): void {
             $with = static fn ($route) => $route->defaults('realm', $name);
             $with(Route::post('login', 'login')->middleware('rate:login,20,300'));
+            $with(Route::get('demo-people', 'demoPeople')->middleware('rate:demo-people,60'));
             $with(Route::post('logout', 'logout'));
             $with(Route::post('password/forgot', 'forgot')->middleware('rate:forgot,5,900'));
             $with(Route::post('password/set', 'setPassword')->middleware('rate:set-password,10,900'));

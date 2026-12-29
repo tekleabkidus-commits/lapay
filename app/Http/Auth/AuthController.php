@@ -11,6 +11,7 @@ use App\Kernel\Support\Ref;
 use App\Kernel\Tenancy\Ctx;
 use App\Modules\Agents\Capability;
 use App\Modules\Authorization\Access;
+use App\Modules\Demo\OpenDemo;
 use App\Modules\Features\Features;
 use App\Modules\Identity\Auth;
 use App\Modules\Identity\Realm;
@@ -47,6 +48,14 @@ final class AuthController
         $out = $this->auth->login($r, $in['company'], $in['login'], $in['password'], $request->userAgent());
 
         return response()->json(['data' => ['mfa' => $out['mfa']]])->withCookie($this->cookie($r, $out['token']));
+    }
+
+    /** The one-tap buttons of an open demo. Anywhere else this address does not exist. */
+    public function demoPeople(Request $request, string $realm): JsonResponse
+    {
+        OpenDemo::on() || abort(404);
+
+        return response()->json(['data' => OpenDemo::people(self::realm($realm), $request->query('company') === null ? null : (string) $request->query('company'))])->header('Cache-Control', 'no-store');
     }
 
     public function logout(Request $request, string $realm): JsonResponse

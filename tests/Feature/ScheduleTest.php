@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Modules\Demo\DemoTraffic;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Queue\CallQueuedClosure;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Symfony\Component\Finder\Finder;
 
@@ -14,7 +15,9 @@ it('puts one pretend payment in the queue, and that job does not start another o
     require base_path('routes/console.php');
     $event = collect(app(Schedule::class)->events())->first(fn ($e): bool => $e->description === 'demo');
     expect($event)->not->toBeNull();
+    DB::beginTransaction(); // other tests count the clock's rows
     $event->run(app());
+    DB::rollBack();
     Queue::assertPushedOn('background', DemoTraffic::class);
     Queue::assertPushed(DemoTraffic::class, 1);
     Queue::assertNotPushed(CallQueuedClosure::class);

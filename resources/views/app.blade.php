@@ -15,7 +15,7 @@
 @vite(['resources/app/app.css', "resources/app/$app/main.tsx"])
 </head>
 <body>
-<div id="app"></div>
+<div id="app"@if ($open) data-demo="open"@endif></div>
 <noscript><p style="padding:24px">Please switch on JavaScript in your browser.</p></noscript>
 </body>
 </html>

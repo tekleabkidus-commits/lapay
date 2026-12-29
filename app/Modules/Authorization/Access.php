@@ -8,6 +8,8 @@ use App\Kernel\Errors\DomainError;
 use App\Kernel\Events\Trail;
 use App\Kernel\Tenancy\Actor;
 use App\Kernel\Tenancy\Ctx;
+use App\Modules\Demo\OpenDemo;
+use App\Modules\Identity\Realm;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -64,9 +66,16 @@ final class Access
     {
         $fresh = Ctx::actor()->sessionId !== null && DB::table('user_sessions')->where('id', Ctx::actor()->sessionId)
             ->whereRaw('step_up_at > now() - make_interval(secs => ?)', [(int) config('lalapay.auth.step_up_seconds')])->exists();
-        if (! $fresh) {
+        if (! $fresh && ! self::openDemo()) {
             throw new DomainError('MFA_REAUTH_REQUIRED');
         }
+    }
+
+    private static function openDemo(): bool
+    {
+        $realm = Realm::tryFrom(Ctx::actor()->realm);
+
+        return $realm !== null && Ctx::actor()->id !== null && OpenDemo::user($realm, (int) Ctx::actor()->id);
     }
 
     /** @return array<string, bool> */

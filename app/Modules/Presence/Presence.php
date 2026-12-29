@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Presence;
 
 use App\Kernel\Tenancy\Ctx;
+use App\Modules\Demo\OpenDemo;
 use App\Modules\Tenancy\Settings;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Facades\Cache;
@@ -54,6 +55,9 @@ final class Presence
         }
         $s = $settings ?? Settings::row();
         $now = time();
+        if ($p['devices'] !== [] && ! ($p['busy'] ?? false) && OpenDemo::on() && $now - max(array_column($p['devices'], 'beat')) < OpenDemo::AT_WORK_SECONDS) {
+            return 'ACTIVE';
+        }
         $live = array_filter($p['devices'], static fn (array $d): bool => $d['beat'] >= $now - $s->presence_heartbeat_loss_seconds);
         if ($live === []) {
             return 'OFFLINE';

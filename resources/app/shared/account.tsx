@@ -77,6 +77,14 @@ function Login({ auth, slug, brand, title, done, realm }: { auth: string; slug?:
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
   const [sent, setSent] = useState(false);
+  const open = document.getElementById('app')?.dataset.demo === 'open';
+  const [people, setPeople] = useState<Json[]>([]);
+  useEffect(() => { if (open) call<Json[]>('GET', `${auth}/demo-people${slug ? `?company=${encodeURIComponent(slug)}` : ''}`, undefined, { quiet: true }).then(setPeople).catch(() => {}); }, [open, auth, slug]);
+  const enter = async (p: Json) => {
+    setBusy(true); setError(null); setLogin(p.login); setPassword(p.password);
+    try { await call('POST', auth + '/login', { company: slug, login: p.login, password: p.password }, { quiet: true }); await done(); }
+    catch (e) { setError(e as ApiError); } finally { setBusy(false); }
+  };
   const send = async () => {
     setBusy(true); setError(null);
     try {
@@ -94,6 +102,17 @@ function Login({ auth, slug, brand, title, done, realm }: { auth: string; slug?:
         <Button type="submit" busy={busy} wide>{forgot ? 'Send the link' : 'Sign in'}</Button>
         <Button kind="quiet" wide onClick={() => { setForgot(!forgot); setError(null); }}>{forgot ? 'Back to sign in' : 'Forgot your password?'}</Button>
       </form>
+      {!forgot && people.length > 0 && (
+        <section className="border-t border-line pt-4 space-y-3" aria-label="Demo sign-ins">
+          <p><b>Demo: tap a person to sign in</b><span className="block text-sm text-soft">Nothing here is real money.</span></p>
+          {people.map((p) => (
+            <button key={p.login} type="button" disabled={busy} onClick={() => void enter(p)} className="w-full text-start border border-line rounded-xl p-3 hover:bg-raise">
+              <span className="font-semibold">{p.name}</span> <span className="text-soft">{p.role}</span>
+              <span className="block text-sm any">Name: {p.login}</span><span className="block text-sm any">Password: {p.password}</span>
+            </button>
+          ))}
+        </section>
+      )}
     </Frame>
   );
 }
