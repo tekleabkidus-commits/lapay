@@ -1,22 +1,26 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ApiError, call, home, type Json, type Realm } from './api';
 import { applyBrand } from './brand';
+import { Icon } from './icons';
 import { client, useAction, useList, useSignedOut, useWhere } from './query';
 import { setServerTime, setZone } from './time';
-import { Badge, Button, Card, Copy, Dialog, ErrorNote, Facts, Field, Note, Page, Time, fieldError, useToast } from './ui';
+import { Badge, Button, Card, Chip, Copy, Dialog, ErrorNote, Facts, Field, Note, Page, Time, cx, fieldError, useToast } from './ui';
 
-export function Mark({ name, logo, size = 'm' }: { name: string; logo?: string | null; size?: 'm' | 'l' }) {
-  if (logo) return <img src={logo} alt={name} className={size === 'l' ? 'max-h-14 max-w-52 object-contain' : 'max-h-8 max-w-36 object-contain'} />;
-  return <span className={size === 'l' ? 'text-2xl font-semibold tracking-tight' : 'text-lg font-semibold tracking-tight truncate'}>{name}</span>;
+/** The logo of the company, or its letters on its colour. `dark`: it stands on the dark menu. */
+export function Mark({ name, logo, size = 'm', dark }: { name: string; logo?: string | null; size?: 'm' | 'l'; dark?: boolean }) {
+  const l = size === 'l';
+  if (logo) return <img src={logo} alt={name} className={cx('object-contain', l ? 'max-h-14 max-w-52' : 'max-h-9 max-w-36', dark && 'bg-white rounded-lg px-2 py-1')} />;
+  const letters = name.split(/\s+/).slice(0, 2).map((x) => x.charAt(0)).join('').toUpperCase();
+  return <span className={cx('flex items-center min-w-0', l ? 'gap-3.5' : 'gap-2.5')}><span className={cx('grid place-items-center font-extrabold shrink-0 bg-brand text-onbrand shadow-press', l ? 'size-14 rounded-2xl text-xl' : 'size-9 rounded-[11px] text-sm')} aria-hidden>{letters}</span><span className={cx('font-bold tracking-tight truncate', l ? 'text-2xl' : 'text-lg', dark && 'text-white')}>{name}</span></span>;
 }
 
 function Frame({ brand, title, sub, children }: { brand: Json | null; title: string; sub?: ReactNode; children: ReactNode }) {
   useEffect(() => { document.title = title; }, [title]);
   return (
-    <main className="min-h-dvh grid content-center justify-items-center px-4 py-10" style={brand?.login_background_url ? { background: `center/cover url("${brand.login_background_url}")` } : undefined}>
-      <div className="w-full max-w-sm bg-card border border-line rounded-2xl p-6 space-y-5">
+    <main className="min-h-dvh grid content-center justify-items-center px-4 py-10 bg-rail" style={brand?.login_background_url ? { background: `center/cover url("${brand.login_background_url}")` } : undefined}>
+      <div className="w-full max-w-md bg-card border border-line rounded-3xl shadow-2xl p-8 max-sm:p-6 space-y-6">
         <Mark name={brand?.brand_name ?? 'Lala Pay'} logo={brand?.primary_logo_url} size="l" />
-        <div><h1 className="text-xl font-semibold">{title}</h1>{sub && <p className="text-soft mt-1">{sub}</p>}</div>
+        <div><h1 className="text-2xl font-bold tracking-tight">{title}</h1>{sub && <p className="text-soft mt-1">{sub}</p>}</div>
         {children}
       </div>
     </main>
@@ -106,7 +110,7 @@ function Login({ auth, slug, brand, title, done, realm }: { auth: string; slug?:
         <section className="border-t border-line pt-4 space-y-3" aria-label="Demo sign-ins">
           <p><b>Demo: tap a person to sign in</b><span className="block text-sm text-soft">Nothing here is real money.</span></p>
           {people.map((p) => (
-            <button key={p.login} type="button" disabled={busy} onClick={() => void enter(p)} className="w-full text-start border border-line rounded-xl p-3 hover:bg-raise">
+            <button key={p.login} type="button" disabled={busy} onClick={() => void enter(p)} className="w-full text-start border border-line rounded-xl p-3.5 hover:bg-raise hover:border-brand">
               <span className="font-semibold">{p.name}</span> <span className="text-soft">{p.role}</span>
               <span className="block text-sm any">Name: {p.login}</span><span className="block text-sm any">Password: {p.password}</span>
             </button>
@@ -212,7 +216,7 @@ export function Security({ me }: { me: Json }) {
           <p className="text-sm text-soft mt-3">Lost the phone with the app? Another person with the right to manage people can reset it.</p>
         </Card>
         <div className="lg:col-span-2"><Card title="Where you are signed in" actions={<Button kind="plain" small onClick={async () => { if (await act.run('POST', '@auth/sessions/close-others')) { toast('All other devices are signed out.'); sessions.reload(); } }}>Sign out all others</Button>}>
-          <ul className="divide-y divide-line">{sessions.data?.map((s) => <li key={s.id} className="py-2.5"><Facts wide items={[['Device', <>{s.device ?? 'Unknown'} {s.current && <Badge kind="good">This one</Badge>}</>], ['Address', s.ip], ['Since', <Time at={s.started_at} />], ['Last used', <Time at={s.last_seen_at} />]]} /></li>)}</ul>
+          <ul className="divide-y divide-line">{sessions.data?.map((s) => <li key={s.id} className="py-3.5 flex gap-4"><Chip icon="lock" hue={s.current ? 'good' : 'blue'} small /><div className="flex-1 min-w-0"><Facts wide items={[['Device', <>{s.device ?? 'Unknown'} {s.current && <Badge kind="good">This one</Badge>}</>], ['Address', s.ip], ['Since', <Time at={s.started_at} />], ['Last used', <Time at={s.last_seen_at} />]]} /></div></li>)}</ul>
         </Card></div>
       </div>
       <Dialog open={codes !== null} onClose={() => {}} stay title="New recovery codes">{codes && <Codes codes={codes} done={() => setCodes(null)} />}</Dialog>
@@ -229,8 +233,8 @@ function useGetAuth<T>(url: string) {
 
 export function Bell({ unread, open }: { unread: number; open: () => void }) {
   return (
-    <button type="button" onClick={open} aria-label={unread ? `${unread} new messages` : 'Messages'} className="relative size-11 grid place-items-center rounded-lg hover:bg-raise">
-      <svg viewBox="0 0 24 24" className="size-5.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 9a6 6 0 1 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2.2 2.2 0 0 0 4 0" /></svg>
+    <button type="button" onClick={open} aria-label={unread ? `${unread} new messages` : 'Messages'} className="relative size-11 grid place-items-center rounded-xl text-soft hover:bg-raise hover:text-ink">
+      <Icon name="bell" className="size-5.5" />
       {unread > 0 && <span className="absolute top-1 end-1 min-w-4.5 h-4.5 px-1 rounded-full bg-bad text-card text-[11px] font-semibold grid place-items-center">{unread > 99 ? '99+' : unread}</span>}
     </button>
   );

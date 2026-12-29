@@ -6,14 +6,18 @@ import { Gate, Mark, Security, signOut } from '../shared/account';
 import { call, digits, typed, type Json } from '../shared/api';
 import { AskProvider, useAsk } from '../shared/ask';
 import { ApiProvider, Show, useAction, useGet, useWhere } from '../shared/query';
+import { Icon, type IconName } from '../shared/icons';
 import { Timeline } from '../shared/parts';
-import { AmountInput, Badge, Button, Card, Copy, cx, Dialog, Empty, ErrorNote, Facts, Field, Note, Page, Select, Table, Tabs, Time, Toasts } from '../shared/ui';
+import { AmountInput, Badge, Button, Card, Copy, cx, Dialog, Empty, ErrorNote, Facts, Field, Note, Page, PageIcon, Select, Table, Tabs, Time, Toasts } from '../shared/ui';
 import { word } from '../shared/words';
 import { ApiLog, Integration, Results, WebhookLog } from '../office/connect';
 import { Me, useCan } from '../office/can';
 import { GUIDES } from './guides';
 
 const TOOLS: [string, string, string][] = [['', 'Test tools', 'integrations.test'], ['/keys', 'Keys and webhooks', 'integrations.view'], ['/webhooks', 'Webhook log', 'integrations.webhooks.view'], ['/log', 'API log', 'integrations.logs.view']];
+
+/** The icon beside each guide and tool. */
+const ICON: Record<string, IconName> = { '': 'play', keys: 'key', webhooks: 'share', log: 'book', account: 'user', c: 'company', requests: 'lock', session: 'deposit', results: 'reason', withdrawals: 'withdrawal', check: 'search', daily: 'scale', callbacks: 'mail', errors: 'warn', testing: 'pulse', window: 'wallet' };
 
 function Frame({ side, right, children }: { side: ReactNode; right?: ReactNode; children: ReactNode }) {
   const [path] = useLocation();
@@ -22,17 +26,17 @@ function Frame({ side, right, children }: { side: ReactNode; right?: ReactNode; 
   return (
     <div className="min-h-dvh">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-card focus:p-3">Go to content</a>
-      <header className="bg-card border-b border-line px-4 sm:px-6 py-2 flex items-center gap-4 sticky top-0 z-20"><Button small kind="quiet" className="lg:hidden" aria-expanded={open} onClick={() => setOpen(!open)}>Menu</Button><Link href="/" className="flex items-center gap-3"><Mark name="Lala Pay" /><span className="text-soft max-sm:hidden">Developers</span></Link><div className="flex-1" />{right}</header>
+      <header className="side bg-rail text-white px-4 sm:px-6 py-2.5 flex items-center gap-3 sticky top-0 z-20"><button type="button" className="lg:hidden size-11 -ms-2 grid place-items-center rounded-xl hover:bg-white/10" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={open ? 'close' : 'menu'} /></button><Link href="/" className="flex items-center gap-3"><Mark name="Lala Pay" dark /><span className="text-white/75 max-sm:hidden">Developers</span></Link><div className="flex-1" />{right}</header>
       <div className="max-w-7xl mx-auto lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8 px-4 sm:px-6">
         <nav aria-label="Pages" className={cx('py-6 lg:sticky lg:top-16 lg:self-start', !open && 'max-lg:hidden')}>{side}</nav>
-        <main id="main" className="py-6 min-w-0 space-y-5">{children}</main>
+        <main id="main" className="py-6 lg:py-8 min-w-0 space-y-5"><PageIcon.Provider value={path === '/c' ? 'company' : ICON[path.split('/').slice(3).join('/').replace(/^results.*/, 'results')]}>{children}</PageIcon.Provider></main>
       </div>
     </div>
   );
 }
 function Side({ items, title }: { title?: string; items: [string, string][] }) {
   const [path] = useLocation();
-  return <div className="mb-4">{title && <p className="px-3 pb-1 text-sm text-soft">{title}</p>}{items.map(([to, label]) => <Link key={to} href={to} aria-current={path === to ? 'page' : undefined} className={cx('block rounded-lg px-3 py-2', path === to ? 'bg-raise font-semibold' : 'hover:bg-raise')}>{label}</Link>)}</div>;
+  return <div className="mb-4">{title && <p className="px-3 pb-1.5 text-[13px] font-semibold text-soft">{title}</p>}{items.map(([to, label]) => <Link key={to} href={to} aria-current={path === to ? 'page' : undefined} className={cx('flex items-center gap-3 rounded-xl px-3 min-h-10', path === to ? 'bg-brand text-onbrand font-semibold shadow-press' : 'text-soft font-medium hover:bg-card hover:text-ink')}><Icon name={ICON[to.split('/').slice(to.startsWith('/c/') ? 3 : 1).join('/')] ?? 'book'} />{label}</Link>)}</div>;
 }
 const guideLinks: [string, string][] = GUIDES.map((g) => [g.key === 'start' ? '/' : '/' + g.key, g.title]);
 
@@ -42,8 +46,8 @@ function Guide({ k }: { k: string }) {
   const g = GUIDES[i];
   const next = GUIDES[i + 1];
   return (
-    <Frame side={<><Side title="Guides" items={guideLinks} /><Side title="Tools" items={[['/c', 'Your company']]} /></>} right={<><a href="/openapi.yaml" download className="underline underline-offset-4 max-sm:hidden">OpenAPI file</a><Link href="/c" className="rounded-lg bg-brand text-onbrand px-4 min-h-10 inline-flex items-center font-medium">Your company</Link></>}>
-      <article className="max-w-3xl space-y-4"><h1 className="text-3xl font-semibold tracking-tight">{g.title}</h1>{g.body}{next && <p className="pt-8"><Link href={'/' + next.key} className="underline underline-offset-4">Next: {next.title}</Link></p>}</article>
+    <Frame side={<><Side title="Guides" items={guideLinks} /><Side title="Tools" items={[['/c', 'Your company']]} /></>} right={<><a href="/openapi.yaml" download className="underline underline-offset-4 max-sm:hidden">OpenAPI file</a><Link href="/c" className="rounded-[11px] bg-brand text-onbrand shadow-press px-4 min-h-10 inline-flex items-center font-semibold">Your company</Link></>}>
+      <article className="max-w-3xl space-y-4 bg-card border border-line rounded-2xl shadow-lift p-6 lg:p-8"><h1 className="text-3xl font-bold tracking-tight">{g.title}</h1>{g.body}{next && <p className="pt-8"><Link href={'/' + next.key} className="underline underline-offset-4">Next: {next.title}</Link></p>}</article>
     </Frame>
   );
 }
@@ -63,7 +67,7 @@ function Console({ slug, me }: { slug: string; me: Json }) {
   const on = '/c/' + slug;
   const tools = TOOLS.filter(([, , p]) => can(p));
   return (
-    <Frame side={<><Side title={me.company.brand_name ?? me.company.name} items={[...tools.map(([to, l]) => [on + to, l] as [string, string]), [on + '/account', 'Your account']]} /><Side title="Guides" items={guideLinks} /></>} right={<Button small kind="quiet" onClick={() => void signOut(auth)}>Sign out</Button>}>
+    <Frame side={<><Side title={me.company.brand_name ?? me.company.name} items={[...tools.map(([to, l]) => [on + to, l] as [string, string]), [on + '/account', 'Your account']]} /><Side title="Guides" items={guideLinks} /></>} right={<button type="button" className="inline-flex items-center gap-2 rounded-xl px-3 min-h-11 font-semibold hover:bg-white/10" onClick={() => void signOut(auth)}><Icon name="logout" />Sign out</button>}>
       <Switch>
         <Route path="/c/:s">{tools[0]?.[0] === '' ? <Tools /> : tools[0] ? <Redirect to={on + tools[0][0]} /> : <Card><Empty>You do not have the right to see technical pages. Ask the owner of your company.</Empty></Card>}</Route>
         <Route path="/c/:s/keys"><Integration dev /></Route><Route path="/c/:s/webhooks"><WebhookLog dev /></Route><Route path="/c/:s/log"><ApiLog dev /></Route><Route path="/c/:s/results/:id">{(p) => <Results key={p.id} id={p.id} dev />}</Route><Route path="/c/:s/account"><Security me={me} /></Route>

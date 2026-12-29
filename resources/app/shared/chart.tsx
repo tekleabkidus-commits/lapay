@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { digits } from './api';
 import { when } from './time';
-import { Card, Table, TextLink } from './ui';
+import type { IconName } from './icons';
+import { Card, Chip, Table, TextLink, type Hue } from './ui';
 
 type Series = { key: string; label: string };
 const short = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${+(n / 1e3).toFixed(1)}K` : String(+n.toFixed(0)));
@@ -16,7 +17,7 @@ export function DayBars({ title, sub, rows, series, amounts }: { title: string; 
   const box = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(640);
   useEffect(() => { if (!box.current) return; const o = new ResizeObserver(([e]) => setW(Math.max(260, Math.round(e.contentRect.width)))); o.observe(box.current); return () => o.disconnect(); }, [table]);
-  const H = 220, L = 46, B = 24, T = 10;
+  const H = W > 430 ? 320 : 220, L = 46, B = 24, T = 10;
   const max = top(Math.max(0, ...rows.flatMap((r) => series.map((s) => Number(r[s.key])))));
   const slot = (W - L) / Math.max(1, rows.length);
   const bar = Math.min(20, (slot - 8) / 2);
@@ -43,7 +44,7 @@ export function DayBars({ title, sub, rows, series, amounts }: { title: string; 
               })}
             </svg>
             {at !== null && rows[at] && (
-              <div className="absolute top-0 pointer-events-none bg-card border border-line rounded-lg shadow-lg px-3 py-2 text-sm whitespace-nowrap" style={at < rows.length / 2 ? { left: `${((L + slot * (at + 1)) / W) * 100}%` } : { right: `${100 - ((L + slot * at) / W) * 100}%` }}>
+              <div className="absolute top-0 pointer-events-none bg-card border border-line rounded-xl shadow-xl px-3.5 py-2.5 text-sm whitespace-nowrap" style={at < rows.length / 2 ? { left: `${((L + slot * (at + 1)) / W) * 100}%` } : { right: `${100 - ((L + slot * at) / W) * 100}%` }}>
                 <b>{when(rows[at].day, 'day')}</b>{series.map((s, i) => <p key={s.key} className="flex items-center gap-2"><span className="size-2.5 rounded-sm" style={{ background: `var(--series-${i + 1})` }} /><span className="text-soft">{s.label}</span><span className="num ms-auto ps-3">{show(rows[at][s.key])}</span></p>)}
               </div>
             )}
@@ -54,4 +55,9 @@ export function DayBars({ title, sub, rows, series, amounts }: { title: string; 
   );
 }
 /** One number that matters, with what it means. */
-export const Tile = ({ label, children, sub }: { label: string; children: React.ReactNode; sub?: React.ReactNode }) => <div className="bg-card border border-line rounded-xl p-4"><p className="text-sm text-soft">{label}</p><p className="text-2xl font-semibold mt-0.5 num">{children}</p>{sub && <p className="text-sm text-soft">{sub}</p>}</div>;
+export const Tile = ({ label, children, sub, icon, hue = 'good' }: { label: string; children: React.ReactNode; sub?: React.ReactNode; icon?: IconName; hue?: Hue }) => (
+  <div className="bg-card border border-line rounded-2xl shadow-lift p-5 max-sm:p-4 min-w-0 [&_.num_.text-soft]:text-base max-sm:[&_.num_.text-soft]:text-xs [&_.num_.text-soft]:font-semibold">
+    <p className="flex items-center gap-3 text-sm text-soft font-semibold leading-tight">{icon && <Chip icon={icon} hue={hue} small />}{label}</p>
+    <p className="mt-3 text-[1.65rem] max-sm:text-lg leading-tight font-bold tracking-tight num">{children}</p>{sub && <p className="text-sm text-soft mt-1">{sub}</p>}
+  </div>
+);

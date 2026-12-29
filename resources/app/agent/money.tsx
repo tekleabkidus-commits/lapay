@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { home, money, typed, type Json } from '../shared/api';
+import { Bank } from '../shared/bank';
 import { Confirm, Proof, Upload } from '../shared/parts';
 import { Show, useAction, useGet, useList } from '../shared/query';
 import { long } from '../shared/time';
-import { Amount, AmountInput, Badge, Button, Card, Dialog, Empty, ErrorNote, Facts, Field, More, Note, Page, Select, Table, Tabs, Time, fieldError, useToast } from '../shared/ui';
+import { Amount, AmountInput, Badge, Button, Card, Chip, Dialog, Empty, ErrorNote, Facts, Field, More, Note, Page, Select, Table, Tabs, Time, fieldError, useToast } from '../shared/ui';
 import { word } from '../shared/words';
 
 export function Balance() {
@@ -18,7 +19,7 @@ export function Balance() {
       <Show q={q}>{(b) => (
         <>
           <Card>
-            <p className="text-soft text-sm">Available</p><p><Amount m={b.available} big /></p>
+            <div className="flex gap-4 items-center"><Chip icon="wallet" hue="teal" /><div><p className="text-soft text-sm font-medium">Available</p><p><Amount m={b.available} big /></p></div></div>
             <dl className="grid sm:grid-cols-3 gap-4 mt-4 pt-4 border-t border-line">
               <div><dt className="text-sm text-soft">Balance in the book</dt><dd><Amount m={b.ledger_balance} /></dd></div>
               <div><dt className="text-sm text-soft">Kept for open deposits</dt><dd>− <Amount m={b.reserved} /></dd></div>
@@ -30,9 +31,9 @@ export function Balance() {
         </>
       )}</Show>
       <Card title="All changes" flush>
-        <div className="px-4 pb-3 flex flex-wrap gap-3">
+        <div className="px-5 py-4 flex flex-wrap gap-3">
           <div className="min-w-40 flex-1"><Select aria-label="Kind" options={[['', 'Every kind'], ...['DEPOSIT_DEBIT', 'WITHDRAWAL_CREDIT', 'MANUAL_DEPOSIT_DEBIT', 'ADMIN_TOPUP', 'ADMIN_DEDUCTION', 'COMMISSION_CREDIT', 'ADJUSTMENT_CREDIT', 'ADJUSTMENT_DEBIT', 'REVERSAL'].map((t) => [t, word(t)] as [string, string])]} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} /></div>
-          <input type="date" aria-label="From" className="field !w-auto" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /><input type="date" aria-label="To" className="field !w-auto" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} />
+          <input type="date" aria-label="From" className="field sm:!w-auto" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /><input type="date" aria-label="To" className="field sm:!w-auto" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} />
         </div>
         {list.error ? <div className="p-4"><ErrorNote error={list.error} /></div> : <Table rows={list.rows} id={(r) => r.id} empty={list.isPending ? 'Loading' : 'Nothing here yet.'} cols={[{ head: 'When', cell: (r) => <Time at={r.created_at} /> }, { head: 'What', cell: (r) => <>{word(r.type)}{r.origin === 'STAFF' && <span className="text-soft"> by staff</span>}</> }, { head: 'Reference', cell: (r) => <Ref r={r.reference} /> }, { head: 'Change', r: true, cell: (r) => <Amount m={r.amount} sign /> }, { head: 'Balance after', r: true, cell: (r) => <Amount m={r.balance_after} /> }]} />}
         <More q={list} />
@@ -53,8 +54,8 @@ export function Accounts({ can }: { can: boolean }) {
   return (
     <Page title="Payment accounts" sub="Players send money to these accounts." actions={can && <Button onClick={() => open(null)}>Add account</Button>}>
       <Show q={q}>{(list) => list.length === 0 ? <Card><Empty>You have no payment account. Add one to receive deposits.</Empty></Card> : (
-        <div className="grid gap-4 sm:grid-cols-2">{list.map((a) => (
-          <Card key={a.id} title={a.method.name} actions={<Badge code={a.waiting && a.status !== 'ACTIVE' ? 'PENDING_APPROVAL' : a.status} />}>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{list.map((a) => (
+          <Card key={a.id} title={<Bank m={a.method} />} actions={<Badge code={a.waiting && a.status !== 'ACTIVE' ? 'PENDING_APPROVAL' : a.status} />}>
             <p className="text-lg num">{a.number ?? a.waiting?.number}</p><p className="text-soft">{a.holder ?? a.waiting?.holder}</p>
             {a.waiting && a.number && <div className="mt-3"><Note kind="warn">Waiting for approval: {a.waiting.holder}, {a.waiting.number}. Until then players see the old one.</Note></div>}
             {can && <div className="flex flex-wrap gap-2 mt-4">{a.status === 'ACTIVE' && <Button small kind="plain" busy={act.busy} onClick={() => void act.run('POST', `/accounts/${a.id}/status`, { status: 'INACTIVE' })}>Switch off</Button>}{a.status === 'INACTIVE' && <Button small kind="plain" busy={act.busy} onClick={() => void act.run('POST', `/accounts/${a.id}/status`, { status: 'ACTIVE' })}>Switch on</Button>}{!a.waiting && <Button small kind="plain" onClick={() => open(a)}>Change</Button>}<Button small kind="quiet" onClick={() => setGone(a)}>Remove</Button></div>}

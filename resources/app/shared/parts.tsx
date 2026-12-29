@@ -1,16 +1,17 @@
 import { useRef, useState, type ReactNode } from 'react';
 import type { Json } from './api';
 import { useAction, useGet, useList, useWhere } from './query';
+import { Icon } from './icons';
 import { Badge, Button, Card, Check, Dialog, Empty, ErrorNote, Facts, More, Note, Page, Time, cx, fieldError } from './ui';
 import { word } from './words';
 
 export function Timeline({ items }: { items: Json[] }) {
   return (
-    <ol className="relative border-s border-line ms-1.5 space-y-4">
+    <ol className="relative border-s-2 border-line ms-2.5 space-y-5">
       {items.map((t, i) => (
-        <li key={i} className="ps-5 relative">
-          <span className={cx('absolute -start-[5px] top-2 size-2.5 rounded-full', i === items.length - 1 ? 'bg-brand' : 'bg-line')} aria-hidden />
-          <div className="flex flex-wrap gap-x-3 items-baseline"><span className="font-medium">{word(t.to)}</span><span className="text-sm text-soft"><Time at={t.at} style="full" /></span></div>
+        <li key={i} className="ps-6 relative">
+          <span className={cx('absolute -start-[11px] top-0.5 size-5 rounded-full grid place-items-center ring-4 ring-card', i === items.length - 1 ? 'bg-brand text-onbrand' : 'bg-goodbg text-good')} aria-hidden><Icon name="check" className="size-3" w={3} /></span>
+          <div className="flex flex-wrap gap-x-3 items-baseline"><span className="font-semibold">{word(t.to)}</span><span className="text-sm text-soft"><Time at={t.at} style="full" /></span></div>
           {(t.detail || t.by) && <p className="text-sm text-soft">{[t.by && word(t.by), t.detail].filter(Boolean).join(' · ')}</p>}
         </li>
       ))}
@@ -28,7 +29,7 @@ export function Proof({ file, label = 'Show picture' }: { file: Json | null | un
   if (!file.mime.startsWith('image/')) return <a className="underline" href={url} target="_blank" rel="noreferrer">Open {file.name ?? 'file'}</a>;
   return (
     <>
-      <Button kind="plain" small onClick={() => setOpen(true)}>{label}</Button>
+      <Button kind="plain" small onClick={() => setOpen(true)}><Icon name="image" className="size-4" />{label}</Button>
       <Dialog open={open} onClose={() => setOpen(false)} title="Picture" wide><img src={url} alt="Uploaded proof" className="mx-auto max-h-[75dvh] rounded" /></Dialog>
     </>
   );
@@ -52,7 +53,7 @@ export function Upload({ purpose, value, onChange, label }: { purpose: string; v
   return (
     <div className="space-y-2">
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" aria-label={label} tabIndex={-1} onChange={(e) => void pick(e.target.files?.[0])} />
-      <div className="flex items-center gap-3 flex-wrap"><Button kind="plain" busy={act.busy} onClick={() => input.current?.click()}>{value ? 'Choose another picture' : label}</Button>{value && <span className="text-sm text-good">{name} is attached</span>}</div>
+      <div className="flex items-center gap-3 flex-wrap"><Button kind="plain" className="!whitespace-normal" busy={act.busy} onClick={() => input.current?.click()}>{value ? 'Choose another picture' : label}</Button>{value && <span className="text-sm text-good">{name} is attached</span>}</div>
       {act.error && <Note kind="bad">{fieldError(act.error, 'file') ?? act.error.message}</Note>}
     </div>
   );
@@ -68,7 +69,7 @@ export function Messages({ go, settings = true }: { go: (link: string) => void; 
       <ul className="divide-y divide-line">
         {q.rows.map((n) => (
           <li key={n.id}>
-            <button type="button" className="w-full text-start px-4 py-3 hover:bg-raise flex gap-3" onClick={() => { if (!n.read) void act.run('POST', '/notifications/read', { ids: [n.id] }); if (n.link) go(n.link); }}>
+            <button type="button" className="w-full text-start px-5 py-4 hover:bg-raise flex gap-3" onClick={() => { if (!n.read) void act.run('POST', '/notifications/read', { ids: [n.id] }); if (n.link) go(n.link); }}>
               <span className={cx('mt-2 size-2 rounded-full shrink-0', n.read ? 'bg-transparent' : 'bg-brand')} aria-label={n.read ? undefined : 'New'} />
               <span className="min-w-0"><span className={cx('block', !n.read && 'font-semibold')}>{n.title}</span><span className="block text-soft">{n.body}</span><span className="text-sm text-soft"><Time at={n.at} /></span></span>
             </button>
@@ -106,7 +107,7 @@ export function Confirm({ open, onClose, title, children, facts, button, danger,
   return (
     <Dialog open={open} onClose={() => { if (!act.busy) { act.clear(); onClose(); } }} title={title}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onYes(); }}>
-        {facts && <div className="bg-raise rounded-lg p-3"><Facts items={facts} /></div>}
+        {facts && <div className="bg-raise rounded-xl p-4"><Facts items={facts} /></div>}
         {children}
         <ErrorNote error={act.error} />
         <div className="flex gap-2 max-sm:flex-col-reverse sm:justify-end"><Button kind="plain" onClick={() => { act.clear(); onClose(); }} disabled={act.busy}>Go back</Button><Button type="submit" kind={danger ? 'danger' : 'main'} busy={act.busy} disabled={blocked}>{button}</Button></div>

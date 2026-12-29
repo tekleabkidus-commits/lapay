@@ -2,9 +2,9 @@ import type { ReactNode } from 'react';
 import { Copy } from '../shared/ui';
 
 export const Code = ({ children }: { children: string }) => (
-  <div className="relative"><div className="absolute end-2 top-1 bg-raise"><Copy text={children} /></div><pre className="bg-raise rounded-lg p-4 pe-20 text-sm overflow-x-auto" tabIndex={0}><code>{children}</code></pre></div>
+  <div className="relative"><div className="absolute end-2 top-1 bg-raise"><Copy text={children} /></div><pre className="bg-raise rounded-xl p-4 pe-20 text-sm overflow-x-auto" tabIndex={0}><code>{children}</code></pre></div>
 );
-const H = ({ children }: { children: ReactNode }) => <h2 className="text-xl font-semibold pt-5">{children}</h2>;
+const H = ({ children }: { children: ReactNode }) => <h2 className="text-xl font-bold tracking-tight pt-5">{children}</h2>;
 const C = ({ children }: { children: ReactNode }) => <code className="bg-raise rounded px-1 text-[0.92em] break-words">{children}</code>;
 const T = ({ head, rows }: { head: string[]; rows: ReactNode[][] }) => (
   <div className="overflow-x-auto border border-line rounded-xl" tabIndex={0}><table className="w-full"><thead><tr>{head.map((h) => <th key={h} scope="col" className="text-start text-sm text-soft font-medium px-4 py-2">{h}</th>)}</tr></thead><tbody>{rows.map((r, i) => <tr key={i} className="border-t border-line align-top">{r.map((c, j) => <td key={j} className="px-4 py-2">{c}</td>)}</tr>)}</tbody></table></div>
