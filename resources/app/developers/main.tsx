@@ -8,6 +8,7 @@ import { AskProvider, useAsk } from '../shared/ask';
 import { ApiProvider, Show, useAction, useGet, useWhere } from '../shared/query';
 import { Icon, type IconName } from '../shared/icons';
 import { Timeline } from '../shared/parts';
+import { LookButton } from '../shared/theme';
 import { AmountInput, Badge, Button, Card, Copy, cx, Dialog, Empty, ErrorNote, Facts, Field, Note, Page, PageIcon, Select, Table, Tabs, Time, Toasts } from '../shared/ui';
 import { word } from '../shared/words';
 import { ApiLog, Integration, Results, WebhookLog } from '../office/connect';
@@ -26,7 +27,7 @@ function Frame({ side, right, children }: { side: ReactNode; right?: ReactNode; 
   return (
     <div className="min-h-dvh">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-card focus:p-3">Go to content</a>
-      <header className="side bg-rail text-white px-4 sm:px-6 py-2.5 flex items-center gap-3 sticky top-0 z-20"><button type="button" className="lg:hidden size-11 -ms-2 grid place-items-center rounded-xl hover:bg-white/10" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={open ? 'close' : 'menu'} /></button><Link href="/" className="flex items-center gap-3"><Mark name="Lala Pay" dark /><span className="text-white/75 max-sm:hidden">Developers</span></Link><div className="flex-1" />{right}</header>
+      <header className="side bg-rail text-white px-4 sm:px-6 py-2.5 flex items-center gap-3 sticky top-0 z-20"><button type="button" className="lg:hidden size-11 -ms-2 grid place-items-center rounded-xl hover:bg-white/10" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={open ? 'close' : 'menu'} /></button><Link href="/" className="flex items-center gap-3"><Mark name="Lala Pay" dark /><span className="text-white/75 max-sm:hidden">Developers</span></Link><div className="flex-1" /><LookButton className="hover:bg-white/10" />{right}</header>
       <div className="max-w-7xl mx-auto lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8 px-4 sm:px-6">
         <nav aria-label="Pages" className={cx('py-6 lg:sticky lg:top-16 lg:self-start', !open && 'max-lg:hidden')}>{side}</nav>
         <main id="main" className="py-6 lg:py-8 min-w-0 space-y-5"><PageIcon.Provider value={path === '/c' ? 'company' : ICON[path.split('/').slice(3).join('/').replace(/^results.*/, 'results')]}>{children}</PageIcon.Provider></main>

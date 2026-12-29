@@ -42,8 +42,9 @@
   --lift: 0 1px 2px rgb(15 31 25 / 0.05), 0 8px 24px -12px rgb(15 31 25 / 0.14);
   --press: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 1px 2px rgb(15 31 25 / 0.22);
 }
+/* Dark: when the phone or computer is dark, or when the person chose it. The two lists are the same; change both. */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-light]) {
+  :root:not([data-light], [data-look='light']) {
     color-scheme: dark;
     --bg: #0d1411; --card: #151e1a; --raise: #1f2b26; --line: #2b3933; --ink: #e8efeb; --soft: #a2b1a9;
     --brand: #5fcfa3; --onbrand: #06251a; --rail: color-mix(in oklab, var(--brand) 9%, #080e0b);
@@ -52,6 +53,15 @@
     --series-1: #338ced; --series-2: #e76624; --off: #6c7d75;
     --lift: 0 1px 2px rgb(0 0 0 / 0.3); --press: 0 1px 2px rgb(0 0 0 / 0.4);
   }
+}
+:root[data-look='dark'] {
+  color-scheme: dark;
+  --bg: #0d1411; --card: #151e1a; --raise: #1f2b26; --line: #2b3933; --ink: #e8efeb; --soft: #a2b1a9;
+  --brand: #5fcfa3; --onbrand: #06251a; --rail: color-mix(in oklab, var(--brand) 9%, #080e0b);
+  --good: #82d9a4; --goodbg: #14351f; --warn: #f0c06d; --warnbg: #3a2b0e; --bad: #ff9d92; --badbg: #45201c; --info: #97c2f7; --infobg: #182d49;
+  --blue: #8fbcf7; --bluebg: #182d49; --orange: #ffb085; --orangebg: #42260f; --violet: #c3a8fa; --violetbg: #2e2150; --teal: #7fd3db; --tealbg: #103539;
+  --series-1: #338ced; --series-2: #e76624; --off: #6c7d75;
+  --lift: 0 1px 2px rgb(0 0 0 / 0.3); --press: 0 1px 2px rgb(0 0 0 / 0.4);
 }
 
 /* One small letter file for every app, kept by the browser for a year. Amharic letters come from the phone or computer itself. */

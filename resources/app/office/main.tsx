@@ -36,7 +36,7 @@ function App({ me }: { me: Json }) {
     { items: [{ to: '/', label: 'Overview' }, { to: '/approvals', label: 'Approvals', n: o.approvals }] },
     { title: 'Work', items: [
       { to: '/deposits', label: 'Deposits', show: can('deposits.view'), n: o.deposits_late }, { to: '/withdrawals', label: 'Withdrawals', show: can('withdrawals.view'), n: (o.withdrawals_frozen ?? 0) + (o.withdrawals_problem ?? 0) },
-      { to: '/manual-deposits', label: 'Manual deposits', show: can('manual_deposits.view') && f.manual_deposits }, { to: '/payment-searches', label: 'Missing payments', show: can('deposits.view'), n: o.searches }, { to: '/funding', label: 'Top-up and cash-out', show: can('funding_requests.view'), n: o.funding }, { to: '/search', label: 'Find anything', show: can('support_lookup.view') }] },
+      { to: '/manual-deposits', label: 'Manual deposits', show: can('manual_deposits.view') && f.manual_deposits }, { to: '/payment-searches', label: 'Missing payments', show: can('deposits.view'), n: o.searches }, { to: '/funding', label: 'Top-up and cash-out', short: 'Top-up', show: can('funding_requests.view'), n: o.funding }, { to: '/search', label: 'Find anything', show: can('support_lookup.view') }] },
     { title: 'Agents', items: [
       { to: '/agents', label: 'Agents', show: can('agents.view') }, { to: '/accounts', label: 'Payment accounts', show: can('agent_payment_accounts.view'), n: o.accounts }, { to: '/ledger', label: 'Balance entries', show: can('agents.view_ledger') },
       { to: '/debts', label: 'Debts', show: can('agents.view_ledger'), n: o.debts }, { to: '/commission', label: 'Commission', show: can('commission.post') }, { to: '/presence', label: 'Who is online', show: can('presence.view') }, { to: '/ranking', label: 'Ranking', show: can('ranking.view') }] },
@@ -47,7 +47,7 @@ function App({ me }: { me: Json }) {
       { to: '/telegram', label: 'Telegram', show: can('telegram.view_configuration') }, { to: '/people', label: 'Staff and rights', show: can('users.manage') }, { to: '/integration', label: 'Betting site connection', show: can('integrations.view') }] },
   ];
   return (
-    <Shell name={c.backoffice_display_name ?? c.brand_name} logo={c.primary_logo_url} who={me.name} live={live} groups={groups} foot={['/', '/deposits', '/withdrawals', '/agents', '/funding', '/reports']} note={c.is_demo ? <Badge kind="info">Test company</Badge> : undefined}
+    <Shell name={c.backoffice_display_name ?? c.brand_name} logo={c.primary_logo_url} who={me.name} live={live} groups={groups} foot={['/', '/deposits', '/withdrawals', '/funding', '/agents', '/reports']} note={c.is_demo ? <Badge kind="info">Test company</Badge> : undefined}
       search={can('support_lookup.view') ? { placeholder: 'Number, player or bank reference', go: (q) => go('/search?q=' + encodeURIComponent(q)) } : undefined}
       banner={<div className="empty:hidden px-4 sm:px-6 lg:px-8 pt-4 space-y-3 max-w-7xl mx-auto">
         {me.impersonated && <Note kind="warn" title="You are looking as Lala Pay">You see what this company sees. Nothing can be changed. It ends by itself after 30 minutes.</Note>}

@@ -9,8 +9,9 @@ import { Messages } from '../shared/parts';
 import { ApiProvider, client, useAction, useGet } from '../shared/query';
 import { Icon, iconAt } from '../shared/icons';
 import { Foot, SideLink, SideUser } from '../shared/shell';
+import { LookButton, setLook, useLook } from '../shared/theme';
 import { ago, setServerTime } from '../shared/time';
-import { Button, Card, Note, Page, PageIcon, Toasts, cx, useTick } from '../shared/ui';
+import { Button, Card, Check, Note, Page, PageIcon, Toasts, cx, useTick } from '../shared/ui';
 import { word } from '../shared/words';
 import { Accounts, Balance, Funding, Performance, TelegramPage } from './money';
 import { beep, installOffer, startWorker, usePush } from './pwa';
@@ -72,6 +73,7 @@ function App({ me }: { me: Json }) {
           <div className="max-lg:hidden flex-1" />
           <Freshness live={live} at={sync.dataUpdatedAt} failing={sync.isError} busy={sync.isFetching} />
           <Presence state={s?.presence} busy={act.busy} set={(b) => void act.run('POST', '/presence/busy', { busy: b })} />
+          <LookButton className="max-sm:hidden text-soft hover:bg-raise hover:text-ink" />
           <Bell unread={s?.waiting.unread ?? 0} open={() => go('/messages')} />
         </header>
         <main id="main" className="p-4 lg:p-8 max-w-[84rem] mx-auto space-y-5"><PageIcon.Provider value={iconAt(path)}>
@@ -97,7 +99,7 @@ function App({ me }: { me: Json }) {
             <Route path="/security"><Security me={me} /></Route>
             <Route path="/more"><Page title="More">
               <Card flush><ul className="divide-y divide-line">{more.filter((m) => m[2]).map(([p, l]) => <li key={p}><Link href={p} className="flex items-center gap-3.5 px-4 py-3 hover:bg-raise font-medium"><span className="size-10 rounded-xl grid place-items-center bg-goodbg text-good shrink-0"><Icon name={iconAt(p) ?? 'info'} /></span><span className="flex-1">{l}{p === '/searches' && searches > 0 && <b className="text-bad"> ({searches})</b>}</span><Icon name="next" className="size-4 text-soft" /></Link></li>)}</ul></Card>
-              <Help b={me.company} /><Button kind="plain" wide onClick={() => void signOut('/auth/v1/agent')}>Sign out</Button>
+              <LookRow /><Help b={me.company} /><Button kind="plain" wide onClick={() => void signOut('/auth/v1/agent')}>Sign out</Button>
             </Page></Route>
             <Route><Redirect to="/" /></Route>
           </Switch>
@@ -108,6 +110,11 @@ function App({ me }: { me: Json }) {
   );
 }
 
+/** On a phone the switch for light and dark is here, because the top has no room for it. */
+function LookRow() {
+  const { dark } = useLook();
+  return <Card><Check on label="Dark colours" help="For the evening, or to save the battery" checked={dark} onChange={(x) => setLook(x ? 'dark' : 'light')} /></Card>;
+}
 function Freshness({ live, at, failing, busy }: { live: string; at: number; failing: boolean; busy: boolean }) {
   useTick(5000);
   const [wait, setWait] = useState(false);

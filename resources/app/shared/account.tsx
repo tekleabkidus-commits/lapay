@@ -3,8 +3,9 @@ import { ApiError, call, home, type Json, type Realm } from './api';
 import { applyBrand } from './brand';
 import { Icon } from './icons';
 import { client, useAction, useList, useSignedOut, useWhere } from './query';
+import { LookButton, setLook, useLook, type Look } from './theme';
 import { setServerTime, setZone } from './time';
-import { Badge, Button, Card, Chip, Copy, Dialog, ErrorNote, Facts, Field, Note, Page, Time, cx, fieldError, useToast } from './ui';
+import { Badge, Button, Card, Chip, Copy, Dialog, ErrorNote, Facts, Field, Note, Page, Tabs, Time, cx, fieldError, useToast } from './ui';
 
 /** The logo of the company, or its letters on its colour. `dark`: it stands on the dark menu. */
 export function Mark({ name, logo, size = 'm', dark }: { name: string; logo?: string | null; size?: 'm' | 'l'; dark?: boolean }) {
@@ -17,7 +18,8 @@ export function Mark({ name, logo, size = 'm', dark }: { name: string; logo?: st
 function Frame({ brand, title, sub, children }: { brand: Json | null; title: string; sub?: ReactNode; children: ReactNode }) {
   useEffect(() => { document.title = title; }, [title]);
   return (
-    <main className="min-h-dvh grid content-center justify-items-center px-4 py-10 bg-rail" style={brand?.login_background_url ? { background: `center/cover url("${brand.login_background_url}")` } : undefined}>
+    <main className="relative min-h-dvh grid content-center justify-items-center px-4 py-10 bg-rail" style={brand?.login_background_url ? { background: `center/cover url("${brand.login_background_url}")` } : undefined}>
+      <div className="absolute top-3 end-3"><LookButton className="text-white bg-black/25 hover:bg-black/40" /></div>
       <div className="w-full max-w-md bg-card border border-line rounded-3xl shadow-2xl p-8 max-sm:p-6 space-y-6">
         <Mark name={brand?.brand_name ?? 'Lala Pay'} logo={brand?.primary_logo_url} size="l" />
         <div><h1 className="text-2xl font-bold tracking-tight">{title}</h1>{sub && <p className="text-soft mt-1">{sub}</p>}</div>
@@ -210,11 +212,11 @@ export function Security({ me }: { me: Json }) {
             <Button type="submit" busy={act.busy}>Change password</Button>
           </form>
         </Card>
-        <Card title="Code app" sub={me.mfa_enrolled ? 'On. You need it to sign in and for money.' : 'Off'}>
+        <div className="space-y-5"><Card title="Code app" sub={me.mfa_enrolled ? 'On. You need it to sign in and for money.' : 'Off'}>
           {me.mfa_enrolled ? <Button kind="plain" onClick={async () => { const r = await act.run<Json>('POST', '@auth/mfa/recovery-codes'); if (r) setCodes(r.recovery_codes); }}>Make new recovery codes</Button>
             : <Button onClick={() => setEnrol(true)}>Turn on</Button>}
           <p className="text-sm text-soft mt-3">Lost the phone with the app? Another person with the right to manage people can reset it.</p>
-        </Card>
+        </Card><Colours /></div>
         <div className="lg:col-span-2"><Card title="Where you are signed in" actions={<Button kind="plain" small onClick={async () => { if (await act.run('POST', '@auth/sessions/close-others')) { toast('All other devices are signed out.'); sessions.reload(); } }}>Sign out all others</Button>}>
           <ul className="divide-y divide-line">{sessions.data?.map((s) => <li key={s.id} className="py-3.5 flex gap-4"><Chip icon="lock" hue={s.current ? 'good' : 'blue'} small /><div className="flex-1 min-w-0"><Facts wide items={[['Device', <>{s.device ?? 'Unknown'} {s.current && <Badge kind="good">This one</Badge>}</>], ['Address', s.ip], ['Since', <Time at={s.started_at} />], ['Last used', <Time at={s.last_seen_at} />]]} /></div></li>)}</ul>
         </Card></div>
@@ -223,6 +225,10 @@ export function Security({ me }: { me: Json }) {
       <Dialog open={enrol} onClose={() => setEnrol(false)} title="Turn on the code app"><Enrol auth={auth} done={() => location.reload()} /></Dialog>
     </Page>
   );
+}
+function Colours() {
+  const { look } = useLook();
+  return <Card title="Colours" sub="Only for you, in this browser."><Tabs items={[['light', 'Light'], ['dark', 'Dark'], ['', 'Like my device']]} value={look} onChange={(v) => setLook(v as Look)} /></Card>;
 }
 function useGetAuth<T>(url: string) {
   const [data, setData] = useState<T | undefined>();

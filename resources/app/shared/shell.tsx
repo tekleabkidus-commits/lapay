@@ -4,9 +4,11 @@ import { Link, useLocation } from 'wouter';
 import { Bell, Mark, signOut, useUnread } from './account';
 import { Icon, iconAt, type IconName } from './icons';
 import { client, useWhere } from './query';
+import { LookButton } from './theme';
 import { Face, PageIcon, cx } from './ui';
 
-export type NavItem = { to: string; label: string; show?: boolean; n?: number };
+/** `short`: the label where there is little room, in the footer of a phone. */
+export type NavItem = { to: string; label: string; short?: string; show?: boolean; n?: number };
 export type NavGroup = { title?: string; items: NavItem[] };
 
 /** One line of the menu on the dark side: icon, words, and how many things wait there. */
@@ -81,13 +83,14 @@ export function Shell({ name, logo, note, groups, who, live, search, banner, foo
           {search && <form onSubmit={submit} role="search" className="relative flex-1 lg:max-w-lg max-lg:order-last max-lg:basis-full"><Icon name="search" className="size-5 absolute start-3.5 top-1/2 -translate-y-1/2 text-soft pointer-events-none" /><input className="field find" type="search" aria-label="Search" placeholder={search.placeholder} value={q} onChange={(e) => setQ(e.target.value)} /></form>}
           <div className="flex-1 max-lg:hidden" />
           <button type="button" onClick={() => void client.invalidateQueries()} className="flex items-center gap-2 text-sm font-semibold text-soft rounded-xl px-3 min-h-11 hover:bg-raise" title={live === 'live' ? 'Changes appear by themselves' : 'Updated every few seconds'}><span className={cx('size-2 rounded-full', live === 'live' ? 'bg-good' : 'bg-warn')} aria-hidden /><Icon name="refresh" className={cx('size-4.5', busy && 'animate-spin')} /><span className="max-md:sr-only">{busy ? 'Updating' : 'Refresh'}</span></button>
+          <LookButton className="text-soft hover:bg-raise hover:text-ink" />
           <Bell unread={unread} open={() => go('/messages')} />
           <Link href="/account" className="max-lg:hidden rounded-xl ps-1.5 pe-3 min-h-11 flex items-center gap-2.5 hover:bg-raise font-semibold text-sm max-w-52"><Face name={who} /><span className="truncate">{who}</span></Link>
         </header>
         {banner}
         <main id="main" className="p-4 sm:p-6 lg:p-8 max-w-[84rem] mx-auto space-y-5"><PageIcon.Provider value={iconAt(path)}>{children}</PageIcon.Provider></main>
       </div>
-      <Foot items={[...short.map((x) => ({ to: x.to, label: x.label, on: !open && on(x.to), n: x.n })), { label: 'Menu', on: open, press: () => setOpen(!open), icon: 'menu' }]} />
+      <Foot items={[...short.map((x) => ({ to: x.to, label: x.short ?? x.label, on: !open && on(x.to), n: x.n })), { label: 'Menu', on: open, press: () => setOpen(!open), icon: 'menu' }]} />
     </div>
   );
 }
