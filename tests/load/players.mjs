@@ -157,7 +157,7 @@ for (const c of w.staff) void office(c);
 
 // Players come as in real life, whether the servers keep up or not. One player causes about EACH requests over several minutes, so
 // they come at full speed in the first half of the ramp; the second half fills the waiting rooms. Later EACH is corrected slowly.
-let each = Number(env.EACH ?? 44);
+let each = Number(env.EACH ?? 34);
 let due = 0;
 let came = 0;
 const minutes = [];
