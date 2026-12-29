@@ -187,7 +187,6 @@ it('chooses among many agents with a few questions, and never one who is away', 
 });
 
 it('tells an agent every change, and an office at once and then in one go', function (): void {
-    Queue::fake([TellOffice::class]);
     $sent = [];
     Broadcast::shouldReceive('connection')->andReturnUsing(static function () use (&$sent): object {
         return new class($sent)
@@ -208,6 +207,10 @@ it('tells an agent every change, and an office at once and then in one go', func
     $w = World::make();
     $agent = $w->agent();
     $w->enter();
+    // Only what follows counts, not the news of making this company or of the tests before.
+    Cache::flush();
+    Queue::fake([TellOffice::class]);
+    $sent = [];
     for ($i = 1; $i <= 5; $i++) {
         app(Realtime::class)->handle(new Event("e$i", 'agent.float_changed', 'AGENT', $agent, $i, [], (string) now()));
     }
