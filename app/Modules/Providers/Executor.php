@@ -12,6 +12,8 @@ use App\Kernel\Money\Money;
 use App\Kernel\Tenancy\T;
 use App\Modules\Deposits\Deposits;
 use App\Modules\ManualDeposits\ManualDeposits;
+use App\Modules\Providers\Standard\ReportOnly;
+use App\Modules\Providers\Standard\ResultMessages;
 use App\Modules\Withdrawals\Withdrawals;
 use Illuminate\Support\Facades\DB;
 
@@ -91,6 +93,9 @@ final class Executor
         if (! $i->supports_player_lookup) {
             throw DomainError::because('PROVIDER_UNAVAILABLE', 'player lookup');
         }
+        if (Integrations::tellsResults($i)) {
+            return $this->integrations->knownPlayer($integrationId, $playerId);
+        }
 
         return $this->adapters->for($i->provider_code)->lookupPlayer(new ProviderCall($integrationId, 'lookupPlayer', '', '', $playerId, null,
             timeoutSeconds: (int) config('lalapay.provider.timeouts.lookupPlayer'), config: T::json($i->endpoint_config)));
@@ -109,17 +114,21 @@ final class Executor
     {
         Tx::assertOutside('A wallet call');
         $request = T::json($op->request);
-        $call = new ProviderCall((int) $op->integration_id, $op->operation_type, $op->transaction_ref, $op->idempotency_key, (string) $request['player_id'],
-            Money::db($request['amount'], $request['currency']), $request['provider_ref'] ?? null, (int) $op->attempt_count,
-            (int) config('lalapay.provider.timeouts.'.$method, 8), T::json($i->endpoint_config));
         try {
+            $call = new ProviderCall((int) $op->integration_id, $op->operation_type, $op->transaction_ref, $op->idempotency_key, (string) $request['player_id'],
+                $request['amount'] === null ? null : Money::db($request['amount'], $request['currency']), $request['provider_ref'] ?? null, (int) $op->attempt_count,
+                (int) config('lalapay.provider.timeouts.'.$method, 8), T::json($i->endpoint_config), Integrations::tellsResults($i) && $method !== 'holdWithdrawal' ? ResultMessages::for($op) : []);
             $result = $this->adapters->for($i->provider_code)->{$method}($call);
         } catch (\Throwable $e) {
             report($e);
             $result = ProviderResult::ambiguous('ADAPTER_ERROR');
         }
-        if ($method !== 'getTransactionStatus' || $result->kind !== 'AMBIGUOUS') {
+        if ($result->asked && ($method !== 'getTransactionStatus' || $result->kind !== 'AMBIGUOUS')) {
             $this->integrations->recordHealth((int) $op->integration_id, $result->kind !== 'AMBIGUOUS');
+        }
+
+        if ($result->kind === 'FAILED' && Integrations::tellsResults($i) && in_array($method, ['creditPlayer', 'confirmWithdrawal'], true)) {
+            Alerts::raise('P1', 'result_refused', $op->transaction_ref, 'The betting site did not accept a payment that was made. Talk to them.', ['reference' => $op->transaction_ref, 'operation' => $op->operation_type, 'code' => $result->code]);
         }
 
         return $result;
@@ -153,6 +162,7 @@ final class Executor
     {
         return match (substr($op->transaction_ref, 0, 3)) {
             'DP-' => app(Deposits::class), 'MD-' => app(ManualDeposits::class), 'WD-' => app(Withdrawals::class),
+            'CS-', 'PS-' => app(ReportOnly::class),
             default => throw new \LogicException('Unknown reference kind.'),
         };
     }

@@ -48,7 +48,7 @@ final class AppServiceProvider extends ServiceProvider
             $map->on('file.stored', Scanner::class, 'background');
             $map->on(array_keys(Webhooks::MAP), Webhooks::class);
             $map->on('ops.alert_raised', SendAlert::class, 'notifications');
-            $screens = ['deposit.*', 'withdrawal.*', 'manual_deposit.*', 'agent.*', 'payment_account.*', 'pending_reversal.*', 'funding_request.*', 'tenant.*', 'emergency.*', 'fraud.*', 'approval.*', 'ops.alert_raised', 'webhook.endpoint_disabled', 'ranking.published'];
+            $screens = ['deposit.*', 'withdrawal.*', 'manual_deposit.*', 'agent.*', 'payment_account.*', 'pending_reversal.*', 'funding_request.*', 'tenant.*', 'emergency.*', 'fraud.*', 'approval.*', 'ops.alert_raised', 'webhook.endpoint_disabled', 'ranking.published', 'payment_search.*'];
             $map->on($screens, Realtime::class);
             $map->on($screens, Notifier::class, 'notifications');
 

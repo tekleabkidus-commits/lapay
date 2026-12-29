@@ -66,7 +66,7 @@ await run(async ({ signIn, shot }) => {
   }
   same('all test stories play to the end', n >= 5, true);
   await dev.getByRole('button', { name: 'Open window' }).click();
-  await dev.frameLocator('iframe').getByText('How do you want to pay?').waitFor();
+  await dev.frameLocator('iframe').getByText('Amount from').waitFor();
   await shot(dev, 'developer-window');
   same('the test window opens', true, true);
 });

@@ -19,6 +19,7 @@ use App\Modules\Emergency\EmergencyGate;
 use App\Modules\Features\Features;
 use App\Modules\FloatLedger\FloatLedger;
 use App\Modules\Limits\Limits;
+use App\Modules\PaymentSearches\PaymentSearches;
 use App\Modules\Providers\AppliesProviderResult;
 use App\Modules\Providers\Executor;
 use App\Modules\Providers\Integrations;
@@ -58,9 +59,9 @@ final class ManualDeposits implements AppliesProviderResult
     /** @param array{player_id: string, amount: Money, method: object, external_reference: string, reason_code: string, related_deposit_ref: ?string} $in */
     public function draft(int $agentId, array $in): object
     {
-        $player = $this->lookup($agentId, $in['player_id']);
-        $reason = $this->reason($in['reason_code']);
         $related = $in['related_deposit_ref'] === null ? null : T::q('deposit_requests')->where('reference', $in['related_deposit_ref'])->first();
+        $player = $this->lookup($agentId, $in['player_id'], $related === null ? null : (int) $related->integration_id);
+        $reason = $this->reason($in['reason_code']);
         $playerRef = Players::ref($player['integration_id'], $player['player_id'], $player['display_name']);
         if (($reason['requires_related'] ?? false) && $in['related_deposit_ref'] === null) {
             throw DomainError::validation(['related_deposit_ref' => 'REQUIRED']);
@@ -135,6 +136,7 @@ final class ManualDeposits implements AppliesProviderResult
             $this->ledger->convertHold($account, $hold, 'MANUAL_DEPOSIT_DEBIT', $md->reference, (int) $op->id);
             Machine::move('MANUAL_DEPOSIT', $md, 'CONFIRMED', ['provider_finality_ref' => $r->ref], null, $facts, $system);
             $this->refs->settle((int) $md->external_ref_id, 'SUCCESSFUL');
+            app(PaymentSearches::class)->found($md);
         } elseif ($r->kind === 'FAILED') {
             $this->ledger->releaseHold($hold);
             Machine::move('MANUAL_DEPOSIT', $md, 'FAILED_PROVIDER', ['failure_code' => $r->code], $r->code, $facts, $system);
@@ -163,7 +165,7 @@ final class ManualDeposits implements AppliesProviderResult
 
     private function defaultIntegration(): int
     {
-        return (int) (T::q('tenant_provider_integrations')->whereIn('status', ['ENABLED', 'CERTIFIED'])->orderByRaw("environment = 'PRODUCTION' DESC")->orderBy('id')->value('id')
+        return (int) (T::q('tenant_provider_integrations')->whereIn('status', ['ENABLED', 'CERTIFIED'])->orderByRaw("environment = 'PRODUCTION' DESC")->orderByDesc('id')->value('id')
             ?? throw new DomainError('PROVIDER_UNAVAILABLE'));
     }
 }

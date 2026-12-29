@@ -6,7 +6,7 @@ confirms; the player gets the balance on the betting site. Withdrawals go the ot
 | Part | Address | For |
 |---|---|---|
 | Website | `/` | Everybody |
-| Payment window | `/checkout/{company}#ticket` | Players, inside the betting site |
+| Payment page | `/checkout/{company}#ticket` | Players, sent there by the betting site |
 | Agent app (can be put on a phone) | `/agents/{company}/` | Agents |
 | Office | `/office/{company}/` | The betting company |
 | Administration | `/admin/` | Lala Pay |

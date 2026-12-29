@@ -15,7 +15,11 @@ use App\Kernel\Tenancy\T;
 use App\Modules\Authorization\Access;
 use App\Modules\Callbacks\Callbacks;
 use App\Modules\Checkout\Credentials;
+use App\Modules\Providers\Executor;
+use App\Modules\Providers\Integrations;
 use App\Modules\Providers\Setup;
+use App\Modules\Providers\Standard\ResultAddress;
+use App\Modules\Providers\Standard\ResultMessages;
 use App\Modules\Sandbox\Sandbox;
 use App\Modules\Tenancy\Settings;
 use App\Modules\Webhooks\Webhooks;
@@ -30,7 +34,7 @@ final class OfficeConnect
     {
         $api = rtrim((string) (config('lalapay.urls.api') ?: config('lalapay.urls.app')), '/');
         $rows = T::q('tenant_provider_integrations as i')->join('provider_definitions as p', 'p.id', '=', 'i.provider_id')->leftJoin('provider_capabilities as c', 'c.integration_id', '=', 'i.id')->orderBy('i.id')
-            ->get(['i.*', 'p.code', 'p.display_name', 'c.withdrawal_mode', 'c.supports_status_lookup', 'c.supports_player_lookup', 'c.hold_lifetime_seconds', 'c.emits_credit_reversal_events', 'c.emits_hold_revocation_events', 'c.native_idempotency']);
+            ->get(['i.*', 'p.code', 'p.display_name', 'p.integration_pattern', 'c.withdrawal_mode', 'c.supports_status_lookup', 'c.supports_player_lookup', 'c.hold_lifetime_seconds', 'c.emits_credit_reversal_events', 'c.emits_hold_revocation_events', 'c.native_idempotency']);
 
         return response()->json(['data' => ['test_company' => (bool) Settings::tenant()->is_demo, 'slug' => Settings::tenant()->slug, 'api_url' => $api.'/v1', 'origins' => T::q('iframe_allowed_origins')->orderBy('origin')->pluck('origin')->all(), 'event_types' => array_values(array_unique(Webhooks::MAP)),
             'integrations' => $rows->map(static function (object $i) use ($api): array {
@@ -38,6 +42,8 @@ final class OfficeConnect
 
                 return ['id' => (int) $i->id, 'provider' => ['code' => $i->code, 'name' => $i->display_name], 'environment' => $i->environment, 'status' => $i->status, 'circuit' => $i->circuit_state, 'callback_url' => isset($config['public_ref']) ? $api.'/v1/callbacks/'.$config['public_ref'] : null, 'has_callback_secret' => isset($config['callback_secret_ref']),
                     'capabilities' => ['withdrawal_mode' => $i->withdrawal_mode, 'status_lookup' => $i->supports_status_lookup, 'player_lookup' => $i->supports_player_lookup, 'hold_seconds' => $i->hold_lifetime_seconds, 'reports_reversals' => $i->emits_credit_reversal_events, 'reports_lost_holds' => $i->emits_hold_revocation_events, 'idempotency' => $i->native_idempotency],
+                    // The standard connection is told the result; a connection with a wallet is asked to hold and add money.
+                    'results' => Integrations::tellsResults($i) ? ['url' => $config['result_url'] ?? null, 'trying' => T::q('provider_operations')->where('integration_id', $i->id)->where('status', 'AMBIGUOUS')->count()] : null,
                     'keys' => Credentials::list((int) $i->id), 'webhooks' => Webhooks::endpoints((int) $i->id)];
             })]]);
     }
@@ -74,6 +80,40 @@ final class OfficeConnect
     public function newCallbackSecret(Callbacks $callbacks, int $id): JsonResponse
     {
         return self::secret(['secret' => $callbacks->newSecret($id)['secret']]);
+    }
+
+    public function newResultSecret(ResultAddress $results, int $id): JsonResponse
+    {
+        return self::secret(['secret' => $results->newSecret($id)]);
+    }
+
+    /** Sends two test messages first; see ResultAddress. */
+    public function resultAddress(Request $request, ResultAddress $results, int $id): JsonResponse
+    {
+        $url = trim((string) In::take($request, ['url' => 'nullable|string|max:500'])['url']);
+        $results->change($id, $url === '' ? null : $url);
+
+        return $this->list();
+    }
+
+    /** Every result message of this connection, with what the betting site said. */
+    public function results(Request $request, int $id): JsonResponse
+    {
+        $in = In::take($request, ['q' => 'nullable|string|max:60', 'state' => 'nullable|in:ACCEPTED,REFUSED,TRYING']);
+        $q = T::q('provider_operations')->where('integration_id', T::find('tenant_provider_integrations', $id)->id)->where('operation_type', '<>', 'holdWithdrawal')
+            ->when($in['q'] !== null, static fn ($q) => $q->where('transaction_ref', strtoupper($in['q'])))
+            ->when($in['state'] !== null, static fn ($q) => $q->whereIn('status', ['ACCEPTED' => ['SUCCESS'], 'REFUSED' => ['FAILED'], 'TRYING' => ['PENDING', 'IN_FLIGHT', 'AMBIGUOUS']][$in['state']]));
+
+        return response()->json(Page::of($q, $request, static fn (object $o): array => ['id' => (int) $o->id, 'reference' => $o->transaction_ref, 'message' => ResultMessages::for($o), 'delivery' => ResultMessages::delivery($o), 'next_try_at' => Ref::iso($o->next_attempt_at), 'at' => Ref::iso($o->created_at)]));
+    }
+
+    /** Try a waiting message now instead of at its next turn. */
+    public function resultAgain(Executor $executor, int $id, int $message): JsonResponse
+    {
+        $o = T::q('provider_operations')->where(['id' => $message, 'integration_id' => $id, 'status' => 'AMBIGUOUS'])->first() ?? throw DomainError::because('INVALID_STATE_TRANSITION', 'This message is not waiting any more.');
+        $executor->recover((int) $o->id);
+
+        return response()->json(['data' => ResultMessages::delivery(T::find('provider_operations', (int) $o->id))]);
     }
 
     public function addWebhook(Request $request, Webhooks $webhooks, int $id): JsonResponse
@@ -119,13 +159,14 @@ final class OfficeConnect
 
     // ----- test tools ----------------------------------------------------------------------------------------------
 
-    public function flows(int $id): JsonResponse
+    public function flows(Sandbox $sandbox, int $id): JsonResponse
     {
         Sandbox::assertTest();
+        $flows = $sandbox->flows($id);
         $w = DB::table('sim_wallets')->where('integration_id', T::find('tenant_provider_integrations', $id)->id)->where('player_id', 'not like', 'SBX-FLOW-%')->orderBy('player_id')->limit(100)->get();
         $ops = DB::table('sim_wallet_operations')->where('integration_id', $id)->orderByDesc('id')->limit(50)->get();
 
-        return response()->json(['data' => ['flows' => array_map(static fn (string $k): array => ['key' => $k, 'title' => Sandbox::FLOWS[$k][0], 'direction' => Sandbox::FLOWS[$k][1], 'amount' => Sandbox::FLOWS[$k][2], 'what' => Sandbox::FLOWS[$k][3]], array_keys(Sandbox::FLOWS)),
+        return response()->json(['data' => ['flows' => array_map(static fn (string $k, array $f): array => ['key' => $k, 'title' => $f[0], 'direction' => $f[1], 'amount' => $f[2], 'what' => $f[3]], array_keys($flows), $flows),
             'wallets' => $w->map(static fn (object $x): array => ['player' => $x->player_id, 'name' => $x->display_name, 'balance' => $x->balance, 'held' => $x->held]), 'calls' => $ops->map(static fn (object $o): array => ['operation' => $o->operation, 'reference' => $o->our_reference, 'player' => $o->player_id, 'amount' => $o->amount, 'result' => $o->result, 'calls' => (int) $o->calls, 'at' => Ref::iso($o->created_at)])]]);
     }
 
@@ -139,7 +180,7 @@ final class OfficeConnect
         $in = In::take($request, ['direction' => 'required|in:DEPOSIT,WITHDRAWAL', 'amount' => 'required|array', 'player' => 'nullable|string|max:60|regex:/^[A-Za-z0-9._-]+$/']);
         $s = $sandbox->session($id, $in['direction'], Money::parse($in['amount'], trim(Settings::currency()))->amount, $in['player'] ?? 'SBX-PLAYER-OK');
 
-        return response()->json(['data' => ['session_ref' => $s['session']->token_ref, 'url' => ProviderApi::checkoutUrl($s['token'])]], 201);
+        return response()->json(['data' => ['session_ref' => $s['session']->token_ref, 'url' => ProviderApi::checkoutUrl((string) $s['token'])]], 201);
     }
 
     public function simulateCallback(Request $request, Sandbox $sandbox, int $id): JsonResponse
@@ -153,7 +194,7 @@ final class OfficeConnect
     {
         $sandbox->reset($id);
 
-        return $this->flows($id);
+        return $this->flows($sandbox, $id);
     }
 
     /** @param array<string, string> $data */

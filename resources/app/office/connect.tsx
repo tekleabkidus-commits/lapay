@@ -5,6 +5,7 @@ import { useAsk } from '../shared/ask';
 import { Show, useAction, useGet, useList } from '../shared/query';
 import { long } from '../shared/time';
 import { Badge, Button, Card, Copy, Dialog, Empty, ErrorNote, Facts, Note, Page, Select, Table, Tabs, Time } from '../shared/ui';
+import { word } from '../shared/words';
 import { useCan } from './can';
 import { Filters, ListCard, useFilters } from './work';
 
@@ -13,7 +14,7 @@ function Secret({ v, close }: { v: Json; close: () => void }) {
   return (
     <Dialog open stay onClose={close} title="Copy this now">
       <div className="space-y-4"><Note kind="warn">The secret is shown only this one time. Keep it in a safe place on your server. Never put it into a web page or an app.</Note>
-        {Object.entries<string>(v).map(([k, x]) => <div key={k}><p className="text-sm text-soft">{({ key_id: 'Key number', secret: 'Secret' } as Json)[k] ?? k}</p><p className="flex gap-3 items-start"><code className="break-all bg-raise rounded p-2 flex-1 text-sm">{x}</code><Copy text={x} /></p></div>)}
+        {Object.entries<string>(v).map(([k, x]) => <div key={k}><p className="text-sm text-soft">{({ key_id: 'Key number', secret: 'Secret', public_ref: 'Number in the address for your messages' } as Json)[k] ?? k}</p><p className="flex gap-3 items-start"><code className="break-all bg-raise rounded p-2 flex-1 text-sm">{x}</code><Copy text={x} /></p></div>)}
         <Button wide onClick={close}>I have saved it</Button></div>
     </Dialog>
   );
@@ -36,9 +37,19 @@ export function Integration({ dev }: { dev?: boolean }) {
             return (
               <div key={i.id} className="space-y-5">
                 <Card title={i.provider.name} sub={i.environment === 'PRODUCTION' ? 'Live' : 'Test'} actions={<><Badge code={i.status} />{i.circuit !== 'CLOSED' && <Badge kind="bad">Not reachable</Badge>}{!dev && can(i.status === 'ENABLED' ? 'integrations.disable' : 'integrations.edit') && <Button small kind="plain" onClick={() => { const on = i.status !== 'ENABLED'; ask({ title: on ? 'Switch the connection on' : 'Switch the connection off', text: on ? undefined : 'No new payments can start. Open ones are finished.', body: () => ({ on }), reason: true, danger: !on, button: on ? 'Switch on' : 'Switch off', path: `/integrations/${i.id}/status` }); }}>{i.status === 'ENABLED' ? 'Switch off' : 'Switch on'}</Button>}</>}>
-                  <Facts items={[['Player balance is held for', long(i.capabilities.hold_seconds)], ['Can answer "what happened?"', i.capabilities.status_lookup ? 'Yes' : 'No'], ['Tells us when it takes money back', i.capabilities.reports_reversals ? 'Yes' : 'No'], i.callback_url && ['Address for messages from the betting site', <span className="flex gap-2 items-center flex-wrap"><code className="break-all">{i.callback_url}</code><Copy text={i.callback_url} /></span>]]} />
+                  {i.results ? <p className="text-soft">Your site changes the balance itself. We tell you the result of every order, and repeat it until you answer.</p> : <Facts items={[['Player balance is held for', long(i.capabilities.hold_seconds)], ['Can answer "what happened?"', i.capabilities.status_lookup ? 'Yes' : 'No'], ['Tells us when it takes money back', i.capabilities.reports_reversals ? 'Yes' : 'No']]} />}
+                  {i.callback_url && <div className="mt-3"><Facts items={[['Address for messages from the betting site', <span className="flex gap-2 items-center flex-wrap"><code className="break-all">{i.callback_url}</code><Copy text={i.callback_url} /></span>]]} /></div>}
                   {i.callback_url && can('integrations.credentials.rotate') && <Button className="mt-3" small kind="plain" onClick={() => ask({ title: 'New secret for these messages', text: i.has_callback_secret ? 'The old secret stops working at once.' : 'The betting site signs its messages with it.', button: 'Make secret', path: `/integrations/${i.id}/callback-secret`, done: setSecret })}>{i.has_callback_secret ? 'Replace callback secret' : 'Make callback secret'}</Button>}
                 </Card>
+                {i.results && (
+                  <Card title="Result messages" sub="One message for every order: paid, failed, cancelled or time over." actions={can('integrations.logs.view') && <Link href={dev ? `/c/${d.slug}/results/${i.id}` : `/integration/results/${i.id}`} className="underline underline-offset-4">See all messages</Link>}>
+                    <Facts items={[['Address on your server', i.results.url ? <code className="break-all">{i.results.url}</code> : i.environment === 'SANDBOX' ? 'None. The built-in test site answers.' : <span className="text-bad">None yet. Without it no payment can start.</span>], ['Waiting for your answer', i.results.trying === 0 ? 'None' : <span className="text-bad font-semibold">{i.results.trying}</span>]]} />
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {can('integrations.edit') && <Button small onClick={() => ask({ title: 'Address for result messages', text: 'We send two test messages first. Your server must answer OK to the good one, and refuse the one with a wrong signature. Only then the address is saved.', fields: [{ name: 'url', label: 'Address (https)', value: i.results.url ?? '', required: i.environment !== 'SANDBOX', placeholder: 'https://', help: i.environment === 'SANDBOX' ? 'Empty: the built-in test site answers.' : undefined }], button: 'Test and save', path: `/integrations/${i.id}/result-address`, done: 'Saved. Your server answered both test messages correctly.' })}>{i.results.url ? 'Change address' : 'Set address'}</Button>}
+                      {can('integrations.credentials.rotate') && <Button small kind="plain" onClick={() => ask({ title: 'New secret for result messages', text: 'For 24 hours we sign every message with both, the old and the new secret, so nothing is lost while you change it.', button: 'Make secret', path: `/integrations/${i.id}/result-secret`, done: setSecret })}>New secret</Button>}
+                    </div>
+                  </Card>
+                )}
                 <Card title="Keys" sub="The betting site signs every request with a key." flush actions={can('integrations.credentials.rotate') && <Button small onClick={() => ask({ title: live ? 'Replace the key' : 'Make a key', text: live ? 'The old key works for 15 more minutes. Put the new one on your server in this time.' : undefined, body: () => ({ replaces: live?.id ?? null }), button: live ? 'Replace' : 'Make key', path: `/integrations/${i.id}/keys`, done: setSecret })}>{live ? 'Replace key' : 'Make a key'}</Button>}>
                   <Table rows={i.keys as Json[]} id={(k) => k.id} empty="No key yet." cols={[{ head: 'Key number', cell: (k) => <code className="break-all">{k.key_id}</code> }, { head: 'Status', cell: (k) => <Badge kind={k.status === 'ACTIVE' ? 'good' : k.status === 'ENDING' ? 'warn' : 'plain'}>{({ ACTIVE: 'Active', ENDING: 'Ends soon', REPLACED: 'Replaced', REVOKED: 'Stopped' } as Json)[k.status] ?? k.status}</Badge> }, { head: 'Made', cell: (k) => <Time at={k.created_at} /> }, { head: 'Works until', cell: (k) => <Time at={k.revoked_at ?? k.works_until} /> }, { head: '', cell: (k) => ['ACTIVE', 'ENDING'].includes(k.status) && can('integrations.credentials.revoke') && <Button small kind="quiet" onClick={() => ask({ title: 'Stop this key now?', warn: 'Requests with this key are refused at once. Do this when somebody else may know the secret.', repeat: 'STOP', danger: true, button: 'Stop key', path: `/keys/${k.id}/revoke`, done: 'The key is stopped.' })}>Stop</Button> }]} />
                 </Card>
@@ -56,6 +67,23 @@ export function Integration({ dev }: { dev?: boolean }) {
 }
 const Json_ = ({ v }: { v: any }) => <pre className="bg-raise rounded-lg p-3 text-sm overflow-x-auto max-h-80">{JSON.stringify(v, null, 2)}</pre>;
 const backTo = (dev?: boolean) => !dev && <Link href="/integration" className="text-soft hover:underline">‹ Betting site connection</Link>;
+
+/** What the betting site was told about each order, and what it answered. */
+export function Results({ id, dev }: { id: string; dev?: boolean }) {
+  const [v, set, s] = useFilters(['q', 'state']);
+  const q = useList<Json>(`/integrations/${id}/results` + (s ? '?' + s : ''), { every: 10_000 });
+  const [one, setOne] = useState<Json | null>(null);
+  const act = useAction();
+  const can = useCan();
+  const state = (r: Json) => <Badge kind={r.delivery.state === 'ACCEPTED' ? 'good' : r.delivery.state === 'REFUSED' ? 'bad' : 'warn'}>{({ ACCEPTED: 'Answered OK', REFUSED: 'Refused', TRYING: 'Trying again' } as Json)[r.delivery.state]}</Badge>;
+  return (
+    <Page title="Result messages" back={dev ? undefined : backTo()} sub="We repeat a message until the betting site answers OK or refuses it.">
+      <Filters v={v} set={set} text={[['q', 'Number (DP, WD, MD, CS, PS)']]} extra={<Select aria-label="Answer" options={[['', 'Every answer'], ['TRYING', 'No answer yet'], ['REFUSED', 'Refused'], ['ACCEPTED', 'Answered OK']]} value={v.state} onChange={(e) => set('state', e.target.value)} />} />
+      <ListCard q={q} id={(r) => r.id} open={setOne} empty="No result messages yet." cols={[{ head: 'Order number', cell: (r) => <span className="any">{r.message.provider_intent_reference ?? r.reference}</span> }, { head: 'Kind', cell: (r) => word(r.message.type.replace('.', '_').toUpperCase()) }, { head: 'Result', cell: (r) => <>{word('RESULT_' + r.message.result)}{r.message.reason && <span className="block text-sm text-soft">{word('WHY_' + r.message.reason)}</span>}</> }, { head: 'Answer', cell: state }, { head: 'Tries', r: true, cell: (r) => r.delivery.attempts }, { head: 'When', cell: (r) => <Time at={r.at} style="full" /> }]} />
+      {one && <Dialog open wide onClose={() => { act.clear(); setOne(null); }} title={one.reference}><div className="space-y-4"><Facts items={[['Answer', state(one)], ['Tries', one.delivery.attempts], ['Last try', <Time at={one.delivery.last_attempt_at} style="full" />], one.delivery.state === 'TRYING' && ['Next try', <Time at={one.next_try_at} style="full" />], one.delivery.answer && ['What came back', one.delivery.answer]]} /><Json_ v={one.message} /><ErrorNote error={act.error} />{one.delivery.state === 'TRYING' && can('integrations.webhooks.edit') && <Button busy={act.busy} onClick={async () => { if (await act.run('POST', `/integrations/${id}/results/${one.id}/again`)) setOne(null); }}>Send again now</Button>}</div></Dialog>}
+    </Page>
+  );
+}
 
 export function WebhookLog({ dev }: { dev?: boolean }) {
   const [v, set, s] = useFilters(['q', 'result']);

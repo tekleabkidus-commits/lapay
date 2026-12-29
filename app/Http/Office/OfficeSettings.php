@@ -39,7 +39,7 @@ final class OfficeSettings
     /** group => [right to change, [setting => rule]]. A rule with "nullable" means empty = no limit. */
     private const GROUPS = [
         'financial' => ['settings.financial.edit', [
-            'deposit_expiry_seconds' => 'integer|min:120|max:86400', 'agent_action_sla_seconds' => 'integer|min:30|max:86400', 'dual_credit_threshold' => 'nullable|money', 'upward_customization_max_pct' => 'nullable|numeric|min:0|max:10000',
+            'deposit_expiry_seconds' => 'integer|min:120|max:86400', 'deposit_code_required' => 'boolean', 'deposit_picture_required' => 'boolean', 'agent_action_sla_seconds' => 'integer|min:30|max:86400', 'dual_credit_threshold' => 'nullable|money', 'upward_customization_max_pct' => 'nullable|numeric|min:0|max:10000',
             'on_behalf_max' => 'nullable|money', 'on_behalf_daily_amount' => 'nullable|money', 'payout_proof_threshold' => 'nullable|money', 'funding_request_review_sla_seconds' => self::SECONDS, 'funding_full_cashout_only' => 'boolean', 'manual_deposit_reasons' => 'reasons']],
         'routing' => ['settings.routing.edit', [
             'max_reassignments' => 'integer|min:0|max:20', 'withdrawal_accept_sla_seconds' => self::SECONDS, 'withdrawal_processing_sla_seconds' => self::SECONDS, 'withdrawal_routing_retry_seconds' => 'integer|min:10|max:600', 'withdrawal_routing_max_window_seconds' => self::SECONDS,
@@ -99,6 +99,13 @@ final class OfficeSettings
             $p = static fn (string $k): int => (int) ($set["presence_{$k}_seconds"] ?? $now["presence_{$k}_seconds"]);
             if (! ($p('idle') < $p('away') && $p('away') < $p('offline'))) {
                 throw DomainError::validation(['presence_away_seconds' => 'ORDER']);
+            }
+        }
+        if ($group === 'financial') {
+            $now = Settings::row();
+            $on = static fn (string $k): bool => isset($set[$k]) ? $set[$k] === 't' : (bool) $now->{$k};
+            if (! $on('deposit_code_required') && ! $on('deposit_picture_required')) {
+                throw DomainError::validation(['deposit_code_required' => 'ONE_NEEDED'], 'The player must send a transaction code or a screenshot.');
             }
         }
         Settings::change($set, (int) $in['version'], $group === 'ranking' ? 'ranking.schedule_changed' : "settings.{$group}_changed");

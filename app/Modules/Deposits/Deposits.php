@@ -76,6 +76,7 @@ final class Deposits implements AppliesProviderResult
             $d = T::lock('deposit_requests', $id);
             if ($d->status === 'CREATED') {
                 Machine::move('DEPOSIT', $d, 'NO_AGENT_AVAILABLE', ['failure_code' => 'NO_AGENT_AVAILABLE'], null, [], Actor::system());
+                $this->tell($d);
             }
         });
     }
@@ -111,9 +112,17 @@ final class Deposits implements AppliesProviderResult
         return true;
     }
 
-    /** The player says "I have paid" and gives the bank's reference. */
-    public function submitPayment(object $session, string $externalRef, ?int $proofFileId): object
+    /** The player says "I have paid" and gives the bank's reference, a picture of the payment, or both, as the company wants it. */
+    public function submitPayment(object $session, ?string $externalRef, ?int $proofFileId): object
     {
+        $s = Settings::row();
+        $externalRef = trim((string) $externalRef) === '' ? null : trim((string) $externalRef);
+        if ($externalRef === null && $s->deposit_code_required) {
+            throw DomainError::validation(['reference' => 'REQUIRED']);
+        }
+        if ($proofFileId === null && $s->deposit_picture_required) {
+            throw DomainError::validation(['proof_upload_id' => 'REQUIRED']);
+        }
         $id = (int) (T::q('deposit_requests')->where('checkout_session_id', $session->id)->value('id') ?? throw DomainError::notFound());
         try {
             return Tx::run(function () use ($id, $externalRef, $proofFileId): object {
@@ -121,8 +130,8 @@ final class Deposits implements AppliesProviderResult
                 if ($d->status !== 'AWAITING_PAYMENT') {
                     throw DomainError::because('INVALID_STATE_TRANSITION', null, ['status' => $d->status]);
                 }
-                $ref = $this->refs->claim((int) $d->payment_method_id, $externalRef, 'DEPOSIT_SUBMISSION', $id);
-                T::put('deposit_payment_submissions', ['deposit_id' => $id, 'external_ref_id' => $ref, 'external_ref_submitted' => trim($externalRef), 'proof_file_id' => $proofFileId]);
+                $ref = $externalRef === null ? null : $this->refs->claim((int) $d->payment_method_id, $externalRef, 'DEPOSIT_SUBMISSION', $id);
+                T::put('deposit_payment_submissions', ['deposit_id' => $id, 'external_ref_id' => $ref, 'external_ref_submitted' => $externalRef, 'proof_file_id' => $proofFileId]);
                 Machine::move('DEPOSIT', $d, 'PAYMENT_SUBMITTED', ['submitted_at' => DB::raw('now()')], null, ['agent_id' => $this->agentOf($id)]);
 
                 return $d;
@@ -133,12 +142,24 @@ final class Deposits implements AppliesProviderResult
         }
     }
 
-    /** Flows 2, 3 and 4. $amount null = exactly what was requested. */
-    public function confirm(string $reference, ?Money $amount, ?int $byAgentId, ?Approval $approval = null, bool $staff = false): object
+    /**
+     * Flows 2, 3 and 4. $amount null = exactly what was requested. $bankRef is needed only when the player sent a picture and no
+     * number: whoever confirms reads it from the picture, so one payment still counts once.
+     */
+    public function confirm(string $reference, ?Money $amount, ?int $byAgentId, ?Approval $approval = null, bool $staff = false, ?string $bankRef = null): object
     {
         $id = (int) T::byRef('deposit_requests', $reference)->id;
+        try {
+            return $this->doConfirm($id, $amount, $byAgentId, $approval, $staff, $bankRef);
+        } catch (DomainError $e) {
+            $this->reportDuplicate($e, 'DEPOSIT', $id);
+            throw $e;
+        }
+    }
 
-        return Tx::run(function () use ($id, $amount, $byAgentId, $approval, $staff): object {
+    private function doConfirm(int $id, ?Money $amount, ?int $byAgentId, ?Approval $approval, bool $staff, ?string $bankRef): object
+    {
+        return Tx::run(function () use ($id, $amount, $byAgentId, $approval, $staff, $bankRef): object {
             if ($staff) {
                 Tx::advisory(Ctx::tenant().':on-behalf'); // the daily amount counts for the whole company
             }
@@ -153,6 +174,7 @@ final class Deposits implements AppliesProviderResult
             if (! $staff) {
                 Capability::need($agentId, 'resolve_deposit');
             }
+            $typed = $this->submissionRef($id) === null ? $this->typedRef($d, $bankRef) : [];
             $approval?->consume();
             $requested = Money::db($d->requested_amount, trim($d->currency));
             $confirmed = $amount ?? $requested;
@@ -173,7 +195,7 @@ final class Deposits implements AppliesProviderResult
             T::put('deposit_customization_metadata', ['deposit_id' => $id, 'customization_type' => $type, 'requested_amount' => $requested->amount, 'confirmed_amount' => $confirmed->amount,
                 'difference' => $confirmed->minus($requested)->amount, 'difference_pct' => $confirmed->minus($requested)->percentOf($requested)]);
             Journal::intend((int) $d->integration_id, $d->reference, 'creditPlayer', '', Executor::amountRequest(T::find('player_refs', (int) $d->player_ref_id), $confirmed));
-            Machine::move('DEPOSIT', $d, 'PROVIDER_CREDIT_PENDING', ['customization_type' => $type, 'resolved_on_behalf' => $staff], $staff ? 'confirmed on behalf of the agent' : null, ['agent_id' => $agentId, 'on_behalf' => $staff]);
+            Machine::move('DEPOSIT', $d, 'PROVIDER_CREDIT_PENDING', ['customization_type' => $type, 'resolved_on_behalf' => $staff] + $typed, $staff ? 'confirmed on behalf of the agent' : null, ['agent_id' => $agentId, 'on_behalf' => $staff]);
 
             return $d;
         });
@@ -196,6 +218,7 @@ final class Deposits implements AppliesProviderResult
             Machine::move('DEPOSIT', $d, 'PAYMENT_NOT_FOUND', ['resolved_on_behalf' => $staff], $note, ['agent_id' => $agentId, 'on_behalf' => $staff]);
             $this->ledger->releaseExposure($id);
             $this->refs->settle($this->submissionRef($id), 'TERMINAL_FAILED');
+            $this->tell($d);
 
             return $d;
         });
@@ -211,6 +234,7 @@ final class Deposits implements AppliesProviderResult
             }
             Machine::move('DEPOSIT', $d, 'EXPIRED', [], $detail, ['agent_id' => $this->agentOf($id)], Actor::system());
             $this->ledger->releaseExposure($id);
+            $this->tell($d);
 
             return true;
         });
@@ -269,9 +293,26 @@ final class Deposits implements AppliesProviderResult
         });
     }
 
+    /** Tells the betting site that no money came, when it wants to be told. */
+    private function tell(object $d): void
+    {
+        $this->integrations->report((int) $d->integration_id, $d->reference, (int) $d->player_ref_id, $d->requested_amount, trim($d->currency));
+    }
+
+    /** @return array{typed_ref: string, typed_ref_id: int} */
+    private function typedRef(object $d, ?string $bankRef): array
+    {
+        $bankRef = trim((string) $bankRef);
+        if ($bankRef === '') {
+            throw DomainError::validation(['bank_reference' => 'REQUIRED']);
+        }
+
+        return ['typed_ref' => mb_substr($bankRef, 0, 100), 'typed_ref_id' => $this->refs->claim((int) $d->payment_method_id, $bankRef, 'DEPOSIT_SUBMISSION', (int) $d->id)];
+    }
+
     private function submissionRef(int $depositId): ?int
     {
-        $v = T::q('deposit_payment_submissions')->where('deposit_id', $depositId)->value('external_ref_id');
+        $v = T::q('deposit_payment_submissions')->where('deposit_id', $depositId)->value('external_ref_id') ?? T::find('deposit_requests', $depositId)->typed_ref_id;
 
         return $v === null ? null : (int) $v;
     }

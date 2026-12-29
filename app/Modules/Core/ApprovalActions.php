@@ -25,7 +25,7 @@ final class ApprovalActions
         $a->register('LEDGER_REVERSAL', /** @param array<string, mixed> $p */ static fn (array $p, Approval $x) => app(LedgerCommands::class)->executeReversal($p, $x));
         $a->register('FUNDING_REQUEST_APPROVE', /** @param array<string, mixed> $p */ static fn (array $p, Approval $x) => app(FundingRequests::class)->executeApproved($p, $x));
         $a->register('DEPOSIT_CONFIRM_ON_BEHALF', static function (array $p, Approval $x): void {
-            app(Deposits::class)->confirm($p['reference'], $p['amount'] === null ? null : Money::db($p['amount'], $p['currency']), null, $x, true);
+            app(Deposits::class)->confirm($p['reference'], $p['amount'] === null ? null : Money::db($p['amount'], $p['currency']), null, $x, true, $p['bank_reference'] ?? null);
         });
         $a->register('FROZEN_EXIT', /** @param array<string, mixed> $p */ static fn (array $p, Approval $x) => app(Withdrawals::class)->resolveFrozen((int) $p['withdrawal_id'], $p['verdict'], $p['payout_reference'], $x));
         $a->register('POST_PAYOUT_EXCEPTION', /** @param array<string, mixed> $p */ static fn (array $p, Approval $x) => app(Withdrawals::class)->resolveException((int) $p['withdrawal_id'], $p['verdict'], $x));

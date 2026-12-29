@@ -24,6 +24,8 @@ Route::prefix('backoffice/v1')->middleware(['signed:TENANT', 'rate:office,900'])
         $get('deposits/{ref}', 'deposit', 'deposits.view_details');
         Route::post('deposits/{ref}/answer', 'answerDeposit')->middleware('idem:office.answerDeposit');
         $post('deposits/{ref}/reversal', 'answerReversal', 'ledger.reverse');
+        $get('payment-searches', 'searches', 'deposits.view');
+        $post('payment-searches/{ref}/not-found', 'searchNotFound', 'deposits.resolve_on_behalf_pnf');
         $get('manual-deposits', 'manuals', 'manual_deposits.view');
         $get('manual-deposits/{ref}', 'manual', 'manual_deposits.view');
         $get('withdrawals', 'withdrawals', 'withdrawals.view');
@@ -137,6 +139,10 @@ Route::prefix('backoffice/v1')->middleware(['signed:TENANT', 'rate:office,900'])
         $post('integrations/{id}/keys', 'newKey', 'integrations.credentials.rotate', false);
         $post('keys/{id}/revoke', 'revokeKey', 'integrations.credentials.revoke', false);
         $post('integrations/{id}/callback-secret', 'newCallbackSecret', 'integrations.credentials.rotate', false);
+        $post('integrations/{id}/result-secret', 'newResultSecret', 'integrations.credentials.rotate', false);
+        $post('integrations/{id}/result-address', 'resultAddress', 'integrations.edit', false);
+        $get('integrations/{id}/results', 'results', 'integrations.logs.view');
+        $post('integrations/{id}/results/{message}/again', 'resultAgain', 'integrations.webhooks.edit', false)->whereNumber('message');
         $post('integrations/{id}/webhooks', 'addWebhook', 'integrations.webhooks.edit', false);
         $post('webhooks/{id}/secret', 'newWebhookSecret', 'integrations.webhooks.edit', false);
         $post('webhooks/{id}/status', 'webhookStatus', 'integrations.webhooks.edit', false);

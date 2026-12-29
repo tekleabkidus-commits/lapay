@@ -33,7 +33,7 @@ final class Show
         $row = ['reference' => $d->reference, 'status' => $d->status, 'resource_version' => (int) $d->version, 'requested_amount' => Money::db($d->requested_amount, $cur)->wire(),
             'confirmed_amount' => $d->confirmed_amount === null ? null : Money::db($d->confirmed_amount, $cur)->wire(), 'customization' => $d->customization_type,
             'method' => ['code' => $d->method_code, 'name' => $d->method_name], 'player' => ['id' => $staff ? $d->provider_player_id : Vault::mask($d->provider_player_id), 'name' => $d->player_name],
-            'payment_reference' => $d->external_ref_submitted, 'has_proof' => $d->proof_file_id !== null, 'expires_at' => Ref::iso($d->expiry_at), 'submitted_at' => Ref::iso($d->submitted_at),
+            'payment_reference' => $d->external_ref_submitted ?? $d->typed_ref, 'has_proof' => $d->proof_file_id !== null, 'expires_at' => Ref::iso($d->expiry_at), 'submitted_at' => Ref::iso($d->submitted_at),
             'late' => $d->sla_alerted_at !== null && $d->status === 'PAYMENT_SUBMITTED', 'created_at' => Ref::iso($d->created_at), 'finalized_at' => Ref::iso($d->finalized_at), 'failure_code' => $d->failure_code];
 
         return $staff ? $row + ['agent' => $d->agent_id === null ? null : ['ref' => $d->agent_ref, 'name' => $d->agent_name], 'on_behalf' => $d->resolved_on_behalf, 'provider_reversal' => $d->provider_reversal_status] : $row;

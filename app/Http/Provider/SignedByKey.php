@@ -7,6 +7,7 @@ namespace App\Http\Provider;
 use App\Kernel\Errors\DomainError;
 use App\Kernel\Events\Trail;
 use App\Kernel\Security\SecretStore;
+use App\Kernel\Security\Vault;
 use App\Kernel\Tenancy\Actor;
 use App\Kernel\Tenancy\Ctx;
 use App\Modules\Checkout\Credentials;
@@ -55,6 +56,12 @@ final class SignedByKey
     private function log(Request $request, object $c, int $status, mixed $response, int $start): void
     {
         $body = $request->json()->all();
+        if (is_array($body['pictures'] ?? null)) {
+            $body['pictures'] = '('.count($body['pictures']).' pictures)';
+        }
+        if (isset($body['destination']['account_number'])) {
+            $body['destination']['account_number'] = Vault::mask((string) $body['destination']['account_number']);
+        }
         if (is_array($response) && isset($response['session']['token'])) {
             $response['session']['token'] = '(hidden)';
             $response['session']['embed_url'] = '(hidden)';

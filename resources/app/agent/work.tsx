@@ -71,18 +71,24 @@ export function Deposit({ reference }: { reference: string }) {
   const [seen, setSeen] = useState(false);
   const [text, setText] = useState('');
   const [note, setNote] = useState('');
-  const close = () => { setAsk(''); setSeen(false); setText(''); setNote(''); };
+  const [code, setCode] = useState('');
+  const close = () => { setAsk(''); setSeen(false); setText(''); setNote(''); setCode(''); };
   return (
     <Show q={q}>{(d) => {
       const other = typed(text, d.requested_amount.currency);
       const send = async (path: string, body: Json, done: string) => { if (await act.run('POST', `/deposits/${reference}/${path}`, body)) { toast(done); close(); } };
+      // The player sent only a picture. The code must still be written down, so the same payment cannot be used twice.
+      const missing = d.status === 'PAYMENT_SUBMITTED' && !d.payment_reference;
+      const typeCode = missing && <Field label="Transaction code from the picture" help="Type it exactly as the bank wrote it." error={act.error?.code === 'EXTERNAL_REFERENCE_ALREADY_USED' ? 'This code was already used for another payment.' : fieldError(act.error, 'bank_reference')}><input className="field num uppercase" autoComplete="off" autoCapitalize="characters" minLength={4} maxLength={100} value={code} onChange={(e) => setCode(e.target.value)} required /></Field>;
+      const wrote = missing ? { bank_reference: code.trim() } : {};
+      const noCode = missing && code.trim().length < 4;
       const facts: [string, React.ReactNode][] = [['Amount', <Amount m={d.requested_amount} />], ['Bank reference', d.payment_reference ?? '–'], ['Method', d.method.name], ['Player', d.player.name ?? d.player.id]];
       return (
         <Page title={reference} back={<Back to="/deposits">Deposits</Back>} sub={<Badge code={d.status} />}>
           {d.status === 'PAYMENT_SUBMITTED' && (
             <Card>
               <p className="text-soft">The player says this money was sent to you:</p><p className="my-1"><Amount m={d.requested_amount} big /></p>
-              <p>Look in <b>{d.method.name}</b>, account <b className="num">{d.paid_to?.number}</b>. Reference: <b className="num select-all">{d.payment_reference}</b></p>
+              <p>Look in <b>{d.method.name}</b>, account <b className="num">{d.paid_to?.number}</b>. {missing ? <>The player sent a picture. <Proof file={d.proof} label="Look at the picture" /></> : <>Reference: <b className="num select-all">{d.payment_reference}</b></>}</p>
               {d.late && <div className="mt-3"><Note kind="bad">The player has been waiting since <Time at={d.submitted_at} />. Please answer now.</Note></div>}
               {d.can_answer ? <div className="grid sm:grid-cols-3 gap-2 mt-4"><Button onClick={() => setAsk('same')}>The money arrived</Button><Button kind="plain" onClick={() => setAsk('other')}>Another amount arrived</Button><Button kind="plain" onClick={() => setAsk('none')}>Nothing arrived</Button></div> : <p className="text-soft mt-3">You cannot answer this now.</p>}
             </Card>
@@ -93,13 +99,15 @@ export function Deposit({ reference }: { reference: string }) {
             <Card title="Details"><Facts items={[['Asked amount', <Amount m={d.requested_amount} />], d.confirmed_amount && ['Confirmed amount', <Amount m={d.confirmed_amount} />], ['Method', d.method.name], ['Player', <>{d.player.name} <span className="text-soft">{d.player.id}</span></>], ['Paid to', d.paid_to ? `${d.paid_to.holder}, ${d.paid_to.number}` : '–'], ['Bank reference', d.payment_reference], ['Picture from player', <Proof file={d.proof} />], ['Player said "paid"', <Time at={d.submitted_at} style="full" />]]} /></Card>
             <Card title="What happened"><Timeline items={d.timeline} /></Card>
           </div>
-          <Confirm open={ask === 'same'} onClose={close} title="Confirm this deposit" facts={facts} button={`Confirm ${money(d.requested_amount)}`} act={act} blocked={!seen} onYes={() => void send('confirm', { verified: true, amount: null }, 'Confirmed. The player gets the money on the betting site.')}>
+          <Confirm open={ask === 'same'} onClose={close} title="Confirm this deposit" facts={facts} button={`Confirm ${money(d.requested_amount)}`} act={act} blocked={!seen || noCode} onYes={() => void send('confirm', { verified: true, amount: null, ...wrote }, 'Confirmed. The player gets the money on the betting site.')}>
             <p>{money(d.requested_amount)} is taken from your balance and given to the player. This cannot be undone.</p>
+            {typeCode}
             <Check checked={seen} onChange={setSeen} label="I looked in my account. Exactly this amount arrived." />
           </Confirm>
-          <Confirm open={ask === 'other'} onClose={close} title="Another amount arrived" facts={facts} button={other ? `Confirm ${money(other)}` : 'Confirm'} act={act} blocked={!seen || !other} onYes={() => void send('confirm', { verified: true, amount: other }, 'Confirmed with the amount you received.')}>
+          <Confirm open={ask === 'other'} onClose={close} title="Another amount arrived" facts={facts} button={other ? `Confirm ${money(other)}` : 'Confirm'} act={act} blocked={!seen || !other || noCode} onYes={() => void send('confirm', { verified: true, amount: other, ...wrote }, 'Confirmed with the amount you received.')}>
             <Field label="Amount that arrived in your account" error={fieldError(act.error, 'amount')}><AmountInput currency={d.requested_amount.currency} value={text} onChange={(e) => setText(e.target.value)} required /></Field>
             {other && <Effect asked={d.requested_amount} got={other} free={d.available} />}
+            {typeCode}
             <Check checked={seen} onChange={setSeen} label="I looked in my account. Exactly this amount arrived." />
           </Confirm>
           <Confirm open={ask === 'none'} onClose={close} title="Nothing arrived?" facts={facts} button="Report: payment not found" danger act={act} onYes={() => void send('payment-not-found', { note: note || null }, 'Reported. The player is told.')}>
@@ -188,6 +196,37 @@ function Report({ open, w, onClose, act, done, paid }: { open: boolean; w: Json;
   );
 }
 
+// ----- payments a player says are missing --------------------------------------------------------------------------------
+
+/** The betting site sent the receipt of a payment that was not found. The agent looks once more: the money is there, or it is not. */
+export function Searches({ manual }: { manual: boolean }) {
+  const [show, setShow] = useState('open');
+  const q = useList<Json>('/payment-searches?show=' + show, { every: 20_000 });
+  const act = useAction();
+  const toast = useToast();
+  const [no, setNo] = useState<Json | null>(null);
+  const [note, setNote] = useState('');
+  const close = () => { act.clear(); setNo(null); setNote(''); };
+  return (
+    <Page title="Missing payments" sub="A player says the money was sent to you. Please look in your account once more.">
+      <Tabs items={[['open', 'Open'], ['all', 'All']]} value={show} onChange={setShow} />
+      {q.error && <ErrorNote error={q.error} retry={() => void q.refetch()} />}
+      {q.data && q.rows.length === 0 && <Card><Empty>{show === 'open' ? 'Nothing to look for.' : 'Nothing here yet.'}</Empty></Card>}
+      {q.rows.map((p) => (
+        <Card key={p.reference} title={<span className="flex flex-wrap gap-3 items-center"><Amount m={p.amount} /><Badge kind={p.status === 'FOUND' ? 'good' : p.status === 'OPEN' ? 'warn' : 'plain'}>{word('SEARCH_' + p.status)}</Badge></span>} sub={p.reference}>
+          <Facts items={[['Method', p.method.name], ['Bank reference', p.bank_reference ? <b className="num select-all">{p.bank_reference}</b> : '–'], ['Player', <>{p.player.name} <span className="text-soft">{p.player.id}</span></>], ['Deposit', <Link className="underline underline-offset-4" href={'/deposits/' + p.deposit.reference}>{p.deposit.reference}</Link>], ['Started', <Time at={p.deposit.created_at} style="full" />], ['Pictures', p.pictures.length ? <span className="flex flex-wrap gap-2">{p.pictures.map((f: Json, i: number) => <Proof key={f.ref} file={f} label={`Picture ${i + 1}`} />)}</span> : '–'], p.note && ['Note', p.note], p.found && ['Added', <><Amount m={p.found.amount} /> <span className="text-soft">{p.found.reference}</span></>]]} />
+          {p.status === 'OPEN' && <div className="flex flex-wrap gap-2 mt-4">{manual ? <Link href={'/manual?deposit=' + p.deposit.reference} className="inline-flex items-center rounded-lg bg-brand text-onbrand font-medium min-h-11 px-4">The money is there. Add it</Link> : <Note kind="plain">Is the money there? Tell your company, because you cannot add it yourself.</Note>}<Button kind="plain" onClick={() => setNo(p)}>It is not there</Button></div>}
+        </Card>
+      ))}
+      {q.hasNextPage && <Card flush><More q={q} /></Card>}
+      <Confirm open={!!no} onClose={close} title="The money is not there?" facts={no ? [['Amount', <Amount m={no.amount} />], ['Bank reference', no.bank_reference ?? '–'], ['Method', no.method.name]] : []} button="It is not there" act={act} onYes={async () => { if (await act.run('POST', `/payment-searches/${no!.reference}/not-here`, { note: note.trim() || null })) { toast('Thank you. Your company looks too.'); close(); } }}>
+        <p>Your company checks it as well before the player is told.</p>
+        <Field label="Note (not needed)"><input className="field" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+      </Confirm>
+    </Page>
+  );
+}
+
 // ----- manual deposit ------------------------------------------------------------------------------------------------
 
 export function Manual() {
@@ -203,7 +242,11 @@ export function Manual() {
   const [f, setF] = useState(blank);
   const [draft, setDraft] = useState<Json | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
-  const reset = () => { setStep(0); setPlayer(null); setId(''); setF(blank); setDraft(null); act.clear(); };
+  // Coming from an earlier deposit, the player is known. Nobody has to type the ID, and nobody else can get the money.
+  const from = params.get('deposit');
+  const [known, setKnown] = useState(false);
+  useEffect(() => { if (from) void act.run<Json>('POST', '/manual-deposits/lookup', { deposit: from }, { still: true }).then((p) => { if (p) { setPlayer(p); setKnown(true); setStep(1); } }); }, [from]); // eslint-disable-line
+  const reset = () => { setStep(0); setPlayer(null); setKnown(false); setId(''); setF({ ...blank, reason_code: '', related_deposit_ref: '' }); setDraft(null); act.clear(); };
   if (form.error) return <Page title="Manual deposit"><Note>{form.error.code === 'FEATURE_DISABLED' ? 'Your company has not opened manual deposits for you.' : form.error.message}</Note></Page>;
   return (
     <Page title="Manual deposit" sub="For money that a player sent you outside the normal way.">
@@ -212,12 +255,13 @@ export function Manual() {
         const reason = d.reasons.find((r: Json) => r.code === f.reason_code);
         return (
           <Card title={['1. Who is the player?', '2. What did you receive?', '3. Check and send'][step]}>
-            {step === 0 && <form className="space-y-4 max-w-md" onSubmit={async (e) => { e.preventDefault(); const p = await act.run<Json>('POST', '/manual-deposits/lookup', { player_id: id.trim() }, { still: true }); if (p) setPlayer(p); }}>
+            {step === 0 && <form className="space-y-4 max-w-md" onSubmit={async (e) => { e.preventDefault(); const p = await act.run<Json>('POST', '/manual-deposits/lookup', { player_id: id.trim() }, { still: true }); if (p) { setPlayer(p); setKnown(false); } }}>
               <Field label="Player ID on the betting site"><input className="field" value={id} onChange={(e) => { setId(e.target.value); setPlayer(null); }} required autoComplete="off" /></Field>
               {player ? <Note kind="good" title={player.display_name} action={<Button small onClick={() => setStep(1)}>Yes, this is the player</Button>}>{player.player_id}</Note> : <Button type="submit" busy={act.busy}>Find player</Button>}
               <ErrorNote error={act.error} />
             </form>}
-            {step === 1 && <form className="space-y-4 max-w-md" onSubmit={async (e) => { e.preventDefault(); const r = await act.run<Json>('POST', '/manual-deposits', { player_id: player!.player_id, amount, method: f.method, external_reference: f.external_reference.trim(), reason_code: f.reason_code, related_deposit_ref: f.related_deposit_ref || null }); if (r) { setDraft(r); setStep(2); } }}>
+            {step === 1 && <form className="space-y-4 max-w-md" onSubmit={async (e) => { e.preventDefault(); const r = await act.run<Json>('POST', '/manual-deposits', { player_id: known ? null : player!.player_id, amount, method: f.method, external_reference: f.external_reference.trim(), reason_code: f.reason_code, related_deposit_ref: f.related_deposit_ref || null }); if (r) { setDraft(r); setStep(2); } }}>
+              {known && <Note kind="plain" title={player!.display_name}>{player!.player_id}, from {from}</Note>}
               <Field label="Amount you received" error={fieldError(act.error, 'amount')} help={d.limits.per_deposit ? `At most ${digits(d.limits.per_deposit)} for each deposit` : undefined}><AmountInput currency={home.currency} value={f.amount} onChange={set('amount')} required /></Field>
               <Field label="Method"><Select options={[['', 'Choose'], ...d.methods.map((m: Json) => [m.code, m.name] as [string, string])]} value={f.method} onChange={set('method')} required /></Field>
               <Field label="Bank transaction number" error={fieldError(act.error, 'external_reference')}><input className="field uppercase" value={f.external_reference} onChange={set('external_reference')} minLength={4} required autoComplete="off" /></Field>

@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 /** Keys the betting site signs its requests with. The secret is shown once and never again. */
 final class Credentials
 {
-    public function __construct(private SecretStore $secrets) {}
+    public function __construct(private SecretStore $secrets, private CheckoutSessions $sessions) {}
 
     /** @return array{key_id: string, secret: string} */
     public function issue(int $integrationId, ?int $replaces = null): array
@@ -48,7 +48,9 @@ final class Credentials
                 throw DomainError::because('INVALID_STATE_TRANSITION', null, ['status' => $c->status]);
             }
             T::q('api_credentials')->where('id', $id)->update(['status' => 'REVOKED', 'revoked_at' => DB::raw('now()'), 'revoked_by' => Ctx::actor()->id]);
-            T::q('checkout_sessions')->where(['api_credential_id' => $id, 'status' => 'ACTIVE'])->update(['status' => 'REVOKED']);
+            foreach (T::q('checkout_sessions')->where(['api_credential_id' => $id, 'status' => 'ACTIVE'])->pluck('id') as $session) {
+                $this->sessions->close((int) $session, 'KEY');
+            }
             Trail::audit('credential.revoked', 'api_credentials', $id, null, ['key_id' => $c->public_key_id]);
         });
     }

@@ -6,6 +6,7 @@ namespace App\Modules\Tenancy;
 
 use App\Kernel\Errors\DomainError;
 use App\Kernel\Tenancy\Ctx;
+use App\Kernel\Tenancy\T;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -34,6 +35,16 @@ final class Methods
         $side = strtolower($direction);
 
         return $m->active && $m->catalog_active && ! $m->maintenance && ! $m->catalog_maintenance && $m->{$side.'_enabled'} && $m->{'catalog_'.$side};
+    }
+
+    /**
+     * A deposit needs an agent with an account at that bank.
+     *
+     * @return list<int> methods that at least one active agent can receive with
+     */
+    public static function withAgents(): array
+    {
+        return array_values(T::q('agent_payment_accounts')->where('status', 'ACTIVE')->whereIn('agent_id', T::q('agents')->where('status', 'ACTIVE')->select('id'))->distinct()->pluck('payment_method_id')->map(intval(...))->all());
     }
 
     public static function assertUsable(object $m, string $direction): void

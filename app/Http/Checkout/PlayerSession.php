@@ -16,7 +16,7 @@ final class PlayerSession
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $s = CheckoutSessions::byToken((string) $request->bearerToken());
+        $s = CheckoutSessions::byToken((string) $request->bearerToken(), $request->isMethod('GET'));
         Ctx::get()->begin((int) $s->tenant_id, new Actor('PLAYER', (int) $s->player_ref_id, (int) $s->id));
         $request->attributes->set('checkout', $s);
 

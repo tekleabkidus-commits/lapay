@@ -16,6 +16,17 @@ final class SafeHttp
      */
     public static function post(string $url, array $headers, string $body, int $seconds = 10): array
     {
+        [$status, $answer] = self::send($url, $headers, $body, $seconds);
+
+        return [$status, $status >= 200 && $status < 300 ? null : mb_substr($answer, 0, 200)];
+    }
+
+    /**
+     * @param  array<string, string>  $headers
+     * @return array{int, string} status (0 = no answer) and the first part of the answer, or why there is none
+     */
+    public static function send(string $url, array $headers, string $body, int $seconds = 10): array
+    {
         $host = (string) parse_url($url, PHP_URL_HOST);
         $port = (int) (parse_url($url, PHP_URL_PORT) ?: 443);
         $ip = self::publicAddress($host);
@@ -26,7 +37,7 @@ final class SafeHttp
             $r = Http::withHeaders($headers)->withoutRedirecting()->connectTimeout(5)->timeout($seconds)
                 ->withOptions(['curl' => [CURLOPT_RESOLVE => ["$host:$port:$ip"]], 'verify' => true])->withBody($body, 'application/json')->post($url);
 
-            return [$r->status(), $r->successful() ? null : mb_substr($r->body(), 0, 200)];
+            return [$r->status(), mb_substr($r->body(), 0, 4000)];
         } catch (\Throwable $e) {
             return [0, mb_substr($e->getMessage(), 0, 200)];
         }

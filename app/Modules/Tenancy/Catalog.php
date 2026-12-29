@@ -88,6 +88,9 @@ final class Catalog
         DB::insert("INSERT INTO provider_definitions (code, display_name, integration_pattern) VALUES ('FAKE', 'Simulated betting wallet', 'ADAPTER') ON CONFLICT (code) DO NOTHING");
         DB::insert("INSERT INTO provider_adapter_versions (provider_id, semver, changelog, certified, certified_at, certification_evidence_ref)
             SELECT id, '1.0.0', 'Built-in simulator', TRUE, now(), 'tests/Feature' FROM provider_definitions WHERE code = 'FAKE' ON CONFLICT (provider_id, semver) DO NOTHING");
+        DB::insert("INSERT INTO provider_definitions (code, display_name, integration_pattern) VALUES ('STANDARD', 'Standard connection', 'PSP_CALLBACK') ON CONFLICT (code) DO NOTHING");
+        DB::insert("INSERT INTO provider_adapter_versions (provider_id, semver, changelog, certified, certified_at, certification_evidence_ref)
+            SELECT id, '1.0.0', 'The betting site changes the balance; we send signed results', TRUE, now(), 'tests/Feature/StandardTest.php' FROM provider_definitions WHERE code = 'STANDARD' ON CONFLICT (provider_id, semver) DO NOTHING");
         // Known, but closed: it stays unusable until its documents arrive and it passes certification.
         DB::insert("INSERT INTO provider_definitions (code, display_name, integration_pattern, active) VALUES ('PAYDROM', 'Paydrom (not certified)', 'PSP_CALLBACK', FALSE) ON CONFLICT (code) DO NOTHING");
     }

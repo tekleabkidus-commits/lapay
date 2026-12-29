@@ -25,6 +25,7 @@ final class Messages
         'funding_decided' => ['My top-up or cash-out request was decided', true, false],
         'account_decided' => ['My payment account was approved or refused', true, false],
         'status_changed' => ['My account status changed', true, false],
+        'payment_search' => ['A player says an old payment was sent', true, true],
     ];
 
     /** type => [label, permission a staff member needs to receive it, severity] */
@@ -35,6 +36,7 @@ final class Messages
         'account_waiting' => ['A payment account needs approval', 'agent_payment_accounts.approve', 'ACTION'],
         'withdrawal_frozen' => ['A withdrawal was frozen', 'withdrawals.resolve_frozen_paid', 'P2'],
         'withdrawal_exception' => ['An agent paid but the betting site refused', 'withdrawals.resolve_post_payout_exception', 'P1'],
+        'payment_search' => ['A missing payment must be searched', 'deposits.resolve_on_behalf_pnf', 'ACTION'],
         'provider_reversal' => ['The betting site took a deposit back', 'ledger.reverse', 'P2'],
         'fraud_signal' => ['A fraud rule raised a signal', 'fraud.overview.view', 'ACTION'],
         'no_agent' => ['A player found no agent', 'routing.view', 'ACTION'],
@@ -64,6 +66,7 @@ final class Messages
             'funding_request.rejected' => $make('funding_decided', "$ref was refused", 'Open the request to read the reason.', '/funding'),
             'payment_account.changed' => isset($e->payload['decision']) ? $make('account_decided', $e->payload['decision'] === 'APPROVED' ? 'Payment account approved' : 'Payment account refused', 'Open your payment accounts for details.', '/accounts') : null,
             'agent.status_changed' => $make('status_changed', 'Your status is now '.strtolower(str_replace('_', ' ', (string) $e->payload['to'])), 'Ask your company if you have questions.', '/'),
+            'payment_search.opened' => $make('payment_search', 'Please look again: '.self::amount(T::find('deposit_requests', (int) $e->payload['deposit_id']), 'requested_amount'), 'A player says this money was sent to you. Look in your account and answer.', '/searches'),
             default => null,
         };
     }
@@ -82,6 +85,8 @@ final class Messages
             'withdrawal.frozen_for_review' => $make('withdrawal_frozen', "$ref is frozen", 'Two people must decide what happened.', '/withdrawals/'.$ref),
             'withdrawal.exception_review_entered' => $make('withdrawal_exception', "$ref needs a decision", 'The agent says it was paid, but the betting site refused to finish it.', '/withdrawals/'.$ref),
             'deposit.provider_reversal_reported', 'manual_deposit.provider_reversal_reported' => $make('provider_reversal', "$ref was taken back", 'The betting site removed this deposit from the player. Please decide.', ($e->resourceType === 'DEPOSIT' ? '/deposits/' : '/manual-deposits/').$ref),
+            'payment_search.opened' => $make('payment_search', "New search $ref", 'A player says a payment was sent, but it was not found. The agent looks first.', '/payment-searches'),
+            'payment_search.agent_says_no' => $make('payment_search', "$ref: the agent did not find it", 'Please check the receipt and decide.', '/payment-searches'),
             'fraud.signal_raised' => in_array($e->payload['severity'] ?? '', ['HIGH', 'CRITICAL'], true) ? $make('fraud_signal', 'New fraud signal', (string) (Rules::ALL[$e->payload['rule']]['title'] ?? $e->payload['rule']), '/fraud') : null,
             'deposit.no_agent_available' => $make('no_agent', 'A player found no agent', "Nobody could take $ref. Check who is online and their balances.", '/deposits/'.$ref),
             'webhook.endpoint_disabled' => $make('webhook_disabled', 'Webhooks were switched off', 'The betting site did not answer for too long.', '/integration'),

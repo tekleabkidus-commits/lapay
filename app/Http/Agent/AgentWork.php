@@ -8,6 +8,7 @@ use App\Kernel\Errors\DomainError;
 use App\Kernel\Http\In;
 use App\Kernel\Http\Page;
 use App\Kernel\Money\Money;
+use App\Kernel\Security\Vault;
 use App\Kernel\Support\Ref;
 use App\Kernel\Tenancy\Ctx;
 use App\Kernel\Tenancy\T;
@@ -19,6 +20,7 @@ use App\Modules\Files\Files;
 use App\Modules\FloatLedger\FloatLedger;
 use App\Modules\Limits\Limits;
 use App\Modules\ManualDeposits\ManualDeposits;
+use App\Modules\PaymentSearches\PaymentSearches;
 use App\Modules\Presence\Presence;
 use App\Modules\Tenancy\Methods;
 use App\Modules\Tenancy\Settings;
@@ -63,7 +65,7 @@ final class AgentWork
     {
         $in = In::take($request, ['show' => 'nullable|in:open,done,all', 'q' => 'nullable|string|max:60', 'method' => 'nullable|string|max:40']);
         $q = $this->mineDeposits()->when($in['show'] === 'open', static fn ($q) => $q->whereIn('d.status', self::OPEN_DEPOSITS))->when($in['show'] === 'done', static fn ($q) => $q->whereNotNull('d.finalized_at'))
-            ->when($in['method'] !== null, static fn ($q) => $q->where('c.code', $in['method']))->when($in['q'] !== null, static fn ($q) => $q->where(static fn ($x) => $x->where('d.reference', strtoupper($in['q']))->orWhere('s.external_ref_submitted', $in['q'])));
+            ->when($in['method'] !== null, static fn ($q) => $q->where('c.code', $in['method']))->when($in['q'] !== null, static fn ($q) => $q->where(static fn ($x) => $x->where('d.reference', strtoupper($in['q']))->orWhere('s.external_ref_submitted', $in['q'])->orWhere('d.typed_ref', $in['q'])));
 
         return response()->json(Page::of($q, $request, static fn (object $d): array => Show::deposit($d), 'd.id'));
     }
@@ -75,8 +77,8 @@ final class AgentWork
 
     public function confirm(Request $request, Deposits $deposits, string $ref): JsonResponse
     {
-        $in = In::take($request, ['amount' => 'nullable|array', 'verified' => 'required|accepted']);
-        $deposits->confirm($ref, $in['amount'] === null ? null : Money::parse($in['amount'], trim(Settings::currency())), self::me());
+        $in = In::take($request, ['amount' => 'nullable|array', 'verified' => 'required|accepted', 'bank_reference' => 'nullable|string|min:4|max:100']);
+        $deposits->confirm($ref, $in['amount'] === null ? null : Money::parse($in['amount'], trim(Settings::currency())), self::me(), bankRef: $in['bank_reference']);
 
         return response()->json(['data' => $this->showDeposit($ref)]);
     }
@@ -147,11 +149,28 @@ final class AgentWork
     {
         $f = T::byRef('files', $ref, 'public_ref');
         $mine = $f->owner_realm === 'AGENT' && (int) $f->owner_id === self::me();
-        if (! $mine && ! $this->mineDeposits()->where('s.proof_file_id', $f->id)->exists()) {
+        if (! $mine && ! $this->mineDeposits()->where('s.proof_file_id', $f->id)->exists() && ! PaymentSearches::hasPicture(self::me(), (int) $f->id)) {
             throw DomainError::notFound();
         }
 
         return $files->show($ref);
+    }
+
+    // ----- payments that did not arrive -----------------------------------------------------------------------------
+
+    /** Payments a player says they sent for one of my deposits. */
+    public function searches(Request $request): JsonResponse
+    {
+        $in = In::take($request, ['show' => 'nullable|in:open,all']);
+
+        return response()->json(Page::of(PaymentSearches::query()->where('a.agent_id', self::me())->when($in['show'] !== 'all', static fn ($q) => $q->where('p.status', 'OPEN')), $request, static fn (object $p): array => PaymentSearches::wire($p), 'p.id'));
+    }
+
+    public function searchNo(Request $request, PaymentSearches $searches, string $ref): JsonResponse
+    {
+        $searches->agentSaysNo(self::me(), $ref, In::take($request, ['note' => 'nullable|string|max:300'])['note']);
+
+        return response()->json(['data' => ['reference' => $ref]]);
     }
 
     // ----- manual deposits ---------------------------------------------------------------------------------------
@@ -172,14 +191,22 @@ final class AgentWork
 
     public function manualLookup(Request $request, ManualDeposits $manual): JsonResponse
     {
-        $in = In::take($request, ['player_id' => 'required|string|max:100']);
+        $in = In::take($request, ['player_id' => 'required_without:deposit|nullable|string|max:100', 'deposit' => 'nullable|string|max:40']);
+        if ($in['deposit'] !== null) {
+            // The player of an earlier deposit of mine is known already, and only that player can get the money.
+            $manual->assertAllowed(self::me());
+            $d = $this->mineDeposits()->where('d.reference', $in['deposit'])->first() ?? throw DomainError::notFound();
+
+            return response()->json(['data' => ['player_id' => Vault::mask($d->provider_player_id), 'display_name' => $d->player_name ?? Vault::mask($d->provider_player_id)]]);
+        }
 
         return response()->json(['data' => array_diff_key($manual->lookup(self::me(), $in['player_id']), ['integration_id' => 1])]);
     }
 
     public function manualDraft(Request $request, ManualDeposits $manual): JsonResponse
     {
-        $in = In::take($request, ['player_id' => 'required|string|max:100', 'amount' => 'required|array', 'method' => 'required|string|max:40', 'external_reference' => 'required|string|min:4|max:100', 'reason_code' => 'required|string|max:60', 'related_deposit_ref' => 'nullable|string|max:40']);
+        $in = In::take($request, ['player_id' => 'required_without:related_deposit_ref|nullable|string|max:100', 'amount' => 'required|array', 'method' => 'required|string|max:40', 'external_reference' => 'required|string|min:4|max:100', 'reason_code' => 'required|string|max:60', 'related_deposit_ref' => 'nullable|string|max:40']);
+        $in['player_id'] ??= ($this->mineDeposits()->where('d.reference', $in['related_deposit_ref'])->first() ?? throw DomainError::notFound())->provider_player_id;
         $d = $manual->draft(self::me(), ['amount' => Money::parse($in['amount'], trim(Settings::currency())), 'method' => Methods::byCode($in['method'])] + $in);
 
         return response()->json(['data' => Show::manual(Show::manuals()->where('d.id', $d->id)->first())], 201);
@@ -241,12 +268,13 @@ final class AgentWork
         $me = self::me();
         $r = DB::selectOne("SELECT (SELECT count(*) FROM deposit_assignments a JOIN deposit_requests d ON d.id = a.deposit_id WHERE a.agent_id = g.id AND d.status = 'PAYMENT_SUBMITTED') AS deposits,
               (SELECT count(*) FROM withdrawal_assignments a JOIN withdrawal_requests w ON w.id = a.withdrawal_id WHERE a.agent_id = g.id AND a.revoked_at IS NULL AND w.status IN ('AGENT_ASSIGNED','PROCESSING')) AS withdrawals,
+              (SELECT count(*) FROM payment_searches p JOIN deposit_assignments a ON a.deposit_id = p.deposit_id WHERE a.agent_id = g.id AND p.status = 'OPEN') AS searches,
               (SELECT count(*) FROM in_app_notifications n WHERE n.recipient_realm = 'AGENT' AND n.recipient_id = g.id AND n.read_at IS NULL) AS unread,
               (SELECT coalesce(max(d.updated_at), '-infinity') FROM deposit_assignments a JOIN deposit_requests d ON d.id = a.deposit_id WHERE a.agent_id = g.id AND a.assigned_at > now() - interval '2 days') AS d_at,
               (SELECT coalesce(max(w.updated_at), '-infinity') FROM withdrawal_assignments a JOIN withdrawal_requests w ON w.id = a.withdrawal_id WHERE a.agent_id = g.id AND a.assigned_at > now() - interval '7 days') AS w_at,
               (SELECT coalesce(max(version), 0) FROM agent_float_accounts f WHERE f.agent_id = g.id) AS balance_version, g.status, g.version FROM agents g WHERE g.id = ? AND g.tenant_id = ?", [$me, Ctx::tenant()]);
 
-        return ['presence' => app(Presence::class)->state($me), 'status' => $r->status, 'can' => Capability::all($r->status), 'stopped' => app(EmergencyGate::class)->agentStopped($me), 'waiting' => ['deposits' => (int) $r->deposits, 'withdrawals' => (int) $r->withdrawals, 'unread' => (int) $r->unread],
+        return ['presence' => app(Presence::class)->state($me), 'status' => $r->status, 'can' => Capability::all($r->status), 'stopped' => app(EmergencyGate::class)->agentStopped($me), 'waiting' => ['deposits' => (int) $r->deposits, 'withdrawals' => (int) $r->withdrawals, 'searches' => (int) $r->searches, 'unread' => (int) $r->unread],
             // Changes whenever anything this agent looks at changed.
             'stamp' => substr(hash('sha256', implode('|', (array) $r)), 0, 16), 'server_time' => Ref::iso(now()->toIso8601String())];
     }

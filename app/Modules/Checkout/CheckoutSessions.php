@@ -14,6 +14,7 @@ use App\Modules\Limits\Limits;
 use App\Modules\Providers\Integrations;
 use App\Modules\Tenancy\Methods;
 use App\Modules\Tenancy\Settings;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 
 /** The betting site opens a session server-to-server; the player gets only its secret token inside the checkout link. */
@@ -22,7 +23,79 @@ final class CheckoutSessions
     public function __construct(private Integrations $integrations) {}
 
     /**
-     * @param  array{direction: string, player_id: string, player_name: ?string, amount_policy: array<string, mixed>, currency: string, allowed_methods: ?list<string>, return_context: ?array<string, mixed>, payout_destination: ?array<string, mixed>, locale: ?string}  $in
+     * One order number of the betting site, one session, for ever. The same request again gets the same session back.
+     *
+     * @param  array{direction: string, player_id: string, player_name: ?string, amount_policy: array<string, mixed>, currency: string, allowed_methods: ?list<string>, return_context: ?array<string, mixed>, payout_destination: ?array<string, mixed>, locale: ?string, return_url?: ?string}  $in
+     * @return array{session: object, token: ?string, again: bool} the token is null when the page can no longer be opened
+     */
+    public function open(object $credential, array $in, ?string $order): array
+    {
+        if ($order === null && Integrations::tellsResults($this->integrations->get((int) $credential->integration_id))) {
+            throw DomainError::validation(['provider_intent_reference' => 'REQUIRED']);
+        }
+        $hash = Ref::hash($in);
+
+        return Tx::run(function () use ($credential, $in, $order, $hash): array {
+            if ($order !== null) {
+                Tx::advisory('intent:'.$credential->integration_id.':'.$order);
+                $old = $this->ofOrder((int) $credential->integration_id, $order);
+                if ($old !== null) {
+                    if ($old->request_hash !== $hash) {
+                        throw DomainError::because('EXTERNAL_REFERENCE_ALREADY_USED', 'provider_intent_reference was used with other values');
+                    }
+
+                    return ['session' => $old, 'token' => $old->status === 'ACTIVE' && strtotime($old->expires_at) > time() ? Crypt::decryptString(T::json($old->return_context)['sealed_token']) : null, 'again' => true];
+                }
+            }
+            $new = $this->create($credential, $in);
+            $id = (int) $new['session']->id;
+            $set = ['request_hash' => $hash];
+            if ($order !== null) {
+                $set['provider_intent_id'] = T::insert('provider_intents', ['integration_id' => $credential->integration_id, 'provider_intent_reference' => $order, 'bound_resource_type' => 'CHECKOUT_SESSION', 'bound_resource_id' => $id]);
+                // Kept sealed only so that the identical request can be answered with the same address again.
+                $set['return_context'] = json_encode(T::json($new['session']->return_context) + ['sealed_token' => Crypt::encryptString($new['token'])]);
+            }
+            T::q('checkout_sessions')->where('id', $id)->update($set);
+
+            return ['session' => T::find('checkout_sessions', $id), 'token' => $new['token'], 'again' => false];
+        });
+    }
+
+    /** The session behind an order number of the betting site. */
+    public function ofOrder(int $integrationId, string $order): ?object
+    {
+        $intent = T::q('provider_intents')->where(['integration_id' => $integrationId, 'provider_intent_reference' => $order])->first();
+
+        return $intent === null ? null : T::find('checkout_sessions', (int) $intent->bound_resource_id);
+    }
+
+    /**
+     * Ends a page that nobody used. In the standard connection the betting site gets the result, so it closes its order and gives
+     * a taken balance back.
+     *
+     * @param  'PLAYER'|'SITE'|'TIME'|'KEY'  $by
+     */
+    public function close(int $sessionId, string $by): bool
+    {
+        return Tx::run(function () use ($sessionId, $by): bool {
+            $q = T::q('checkout_sessions')->where('id', $sessionId)->where('status', 'ACTIVE');
+            if ($by === 'TIME') {
+                $q->whereRaw('expires_at <= now()');
+            }
+            if ($q->update(['status' => $by === 'TIME' ? 'EXPIRED' : 'REVOKED']) !== 1) {
+                return false;
+            }
+            $s = T::find('checkout_sessions', $sessionId);
+            if ($this->integrations->report((int) $s->integration_id, $s->token_ref, (int) $s->player_ref_id, T::json($s->amount_policy)['amount'] ?? null, trim($s->currency))) {
+                T::q('checkout_sessions')->where('id', $sessionId)->update(['closed_by' => $by]);
+            }
+
+            return true;
+        });
+    }
+
+    /**
+     * @param  array{direction: string, player_id: string, player_name: ?string, amount_policy: array<string, mixed>, currency: string, allowed_methods: ?list<string>, return_context: ?array<string, mixed>, payout_destination: ?array<string, mixed>, locale: ?string, return_url?: ?string}  $in
      * @return array{session: object, token: string}
      */
     public function create(object $credential, array $in): array
@@ -34,11 +107,18 @@ final class CheckoutSessions
         if ($tenant->limits_confirmed_at === null) {
             throw new DomainError('LIMITS_NOT_CONFIRMED');
         }
-        $this->integrations->assertOpen($this->integrations->get((int) $credential->integration_id), $in['direction']);
+        $integration = $this->integrations->get((int) $credential->integration_id);
+        $this->integrations->assertOpen($integration, $in['direction']);
         if ($in['currency'] !== trim($tenant->operating_currency)) {
             throw DomainError::validation(['currency' => 'NOT_SUPPORTED']);
         }
         $policy = $this->policy($in['amount_policy'], $in['currency']);
+        $standardOut = Integrations::tellsResults($integration) && $in['direction'] === 'WITHDRAWAL';
+        if ($standardOut && $policy['type'] !== 'FIXED') {
+            // The betting site has already taken this money, so the amount cannot be open.
+            throw DomainError::validation(['amount_policy.type' => 'FIXED_FOR_WITHDRAWAL']);
+        }
+        $return = self::returnAddress($in['return_url'] ?? null);
         $codes = $in['allowed_methods'];
         $usable = Methods::query()->when($codes !== null, static fn ($q) => $q->whereIn('c.code', $codes))->get()->filter(static fn (object $m): bool => Methods::usable($m, $in['direction']));
         if ($usable->isEmpty()) {
@@ -61,27 +141,56 @@ final class CheckoutSessions
         }
         $token = 'cs_'.bin2hex(random_bytes(32));
 
-        return Tx::run(static function () use ($credential, $in, $policy, $codes, $token): array {
+        $seconds = (int) config($standardOut ? 'lalapay.withdrawal_page_seconds' : 'lalapay.checkout_ttl_seconds');
+
+        return Tx::run(static function () use ($credential, $in, $policy, $codes, $token, $return, $seconds): array {
             $id = T::insert('checkout_sessions', ['integration_id' => $credential->integration_id, 'api_credential_id' => $credential->id, 'session_token_hash' => hash('sha256', $token),
                 'token_ref' => Ref::make('CS'), 'direction' => $in['direction'], 'player_ref_id' => Players::ref((int) $credential->integration_id, $in['player_id'], $in['player_name']),
                 'amount_policy' => $policy, 'currency' => $in['currency'], 'allowed_methods' => $codes, 'locale' => 'en',
                 'return_context' => ['client' => $in['return_context'] ?? [], 'payout_destination' => $in['payout_destination']],
-                'expires_at' => DB::raw("now() + interval '".(int) config('lalapay.checkout_ttl_seconds')." seconds'")]);
+                'return_url' => $return, 'expires_at' => DB::raw("now() + interval '$seconds seconds'")]);
             self::event($id, 'SESSION_CREATED', ['correlation_id' => Ctx::correlation()]);
 
             return ['session' => T::find('checkout_sessions', $id), 'token' => $token];
         });
     }
 
-    /** Outside any company: the token itself says which company this is. */
-    public static function byToken(string $token): object
+    /**
+     * Outside any company: the token itself says which company this is. For reading only, a page that has ended can still be opened
+     * for two days, so a player who reloads sees what happened.
+     */
+    public static function byToken(string $token, bool $read = false): object
     {
         if (preg_match('/^cs_[0-9a-f]{64}$/', $token) !== 1) {
             throw new DomainError('SESSION_INVALID');
         }
+        $s = DB::table('checkout_sessions')->where('session_token_hash', hash('sha256', $token))->whereRaw("created_at > now() - interval '2 days'")->selectRaw('*, expires_at > now() AS open')->first();
+        $ok = $s !== null && ($s->status === 'CONSUMED' || ($s->status === 'ACTIVE' && $s->open) || ($read && ($s->status === 'ACTIVE' ? self::standard((int) $s->integration_id) : in_array($s->closed_by, ['PLAYER', 'SITE', 'TIME'], true))));
 
-        return DB::table('checkout_sessions')->where('session_token_hash', hash('sha256', $token))->whereIn('status', ['ACTIVE', 'CONSUMED'])
-            ->whereRaw("(expires_at > now() OR status = 'CONSUMED') AND created_at > now() - interval '2 days'")->first() ?? throw new DomainError('SESSION_INVALID');
+        return $ok ? $s : throw new DomainError('SESSION_INVALID');
+    }
+
+    private static function standard(int $integrationId): bool
+    {
+        return DB::table('tenant_provider_integrations as i')->join('provider_definitions as p', 'p.id', '=', 'i.provider_id')->where(['i.id' => $integrationId, 'p.integration_pattern' => 'PSP_CALLBACK'])->exists();
+    }
+
+    /** Only a page of a website that Lala Pay saved for this company, so a stolen key cannot send players somewhere else. */
+    private static function returnAddress(?string $url): ?string
+    {
+        if ($url === null) {
+            return null;
+        }
+        $p = parse_url($url);
+        if (strlen($url) > 2000 || filter_var($url, FILTER_VALIDATE_URL) === false || ! isset($p['scheme'], $p['host']) || isset($p['user']) || isset($p['pass'])) {
+            throw DomainError::validation(['return_url' => 'FORMAT']);
+        }
+        $origin = strtolower($p['scheme'].'://'.$p['host']).(isset($p['port']) ? ':'.$p['port'] : '');
+        if (! T::q('iframe_allowed_origins')->where('origin', $origin)->exists()) {
+            throw DomainError::validation(['return_url' => 'WEBSITE_NOT_SAVED']);
+        }
+
+        return $url;
     }
 
     /** One session, one request. Called inside the creating transaction. */

@@ -1,10 +1,10 @@
 // Opens every page of every app, on a computer and on a phone, light and dark. No page may break, be empty or be wider than the screen.
 import AxeBuilder from '@axe-core/playwright';
 import { base, run, same } from './lib.mjs';
-const OFFICE = ['', 'approvals', 'deposits', 'withdrawals', 'manual-deposits', 'funding', 'search?q=demo', 'agents', 'accounts', 'ledger', 'debts', 'commission', 'presence', 'ranking', 'fraud', 'reports', 'float-control', 'audit', 'emergency', 'limits', 'methods', 'settings', 'routing', 'reasons', 'features', 'branding', 'telegram', 'people', 'integration', 'integration/webhooks', 'integration/log', 'messages', 'account'];
-const AGENT = ['', 'deposits', 'withdrawals', 'manual', 'balance', 'funding', 'accounts', 'performance', 'telegram', 'messages', 'security', 'more'];
+const OFFICE = ['', 'approvals', 'deposits', 'withdrawals', 'manual-deposits', 'payment-searches', 'funding', 'search?q=demo', 'agents', 'accounts', 'ledger', 'debts', 'commission', 'presence', 'ranking', 'fraud', 'reports', 'float-control', 'audit', 'emergency', 'limits', 'methods', 'settings', 'routing', 'reasons', 'features', 'branding', 'telegram', 'people', 'integration', 'integration/webhooks', 'integration/log', 'messages', 'account'];
+const AGENT = ['', 'deposits', 'withdrawals', 'searches', 'manual', 'balance', 'funding', 'accounts', 'performance', 'telegram', 'messages', 'security', 'more'];
 const ADMIN = ['', 'companies', 'approvals', 'website-messages', 'health', 'alerts', 'emergency', 'fraud', 'audit', 'methods', 'providers', 'reasons', 'rights', 'people', 'messages', 'account'];
-const PUBLIC = ['', 'how-it-works', 'operators', 'agents', 'security', 'contact', ...['', '/requests', '/session', '/window', '/webhooks', '/daily', '/callbacks', '/errors', '/testing', '/c'].map((x) => 'developers' + x)];
+const PUBLIC = ['', 'how-it-works', 'operators', 'agents', 'security', 'contact', ...['', '/requests', '/session', '/results', '/withdrawals', '/check', '/window', '/webhooks', '/daily', '/callbacks', '/errors', '/testing', '/c'].map((x) => 'developers' + x)];
 const phone = { width: 375, height: 812 };
 
 await run(async ({ browser, signIn, shot, watch, problems }) => {

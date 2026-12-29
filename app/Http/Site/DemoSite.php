@@ -12,20 +12,27 @@ use App\Kernel\Tenancy\Actor;
 use App\Kernel\Tenancy\Ctx;
 use App\Kernel\Tenancy\T;
 use App\Modules\Checkout\CheckoutSessions;
+use App\Modules\Checkout\DirectWithdrawals;
 use App\Modules\Demo\DemoWorld;
 use App\Modules\Demo\OpenDemo;
+use App\Modules\Limits\Limits;
+use App\Modules\Providers\Integrations;
+use App\Modules\Providers\Standard\ResultMessages;
+use App\Modules\Providers\Standard\TestSite;
 use App\Modules\Tenancy\Branding;
+use App\Modules\Tenancy\Methods;
 use App\Modules\Tenancy\Settings;
 use App\Modules\Views\ProviderView;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Cookie;
 
 /**
  * Only when LALAPAY_DEMO is on: a page with all demo sign-ins, and pretend betting sites. A demo betting site does what a real
- * one would do on its own server: it asks for a payment window and shows it to its player.
+ * one would do on its own server: it takes the money of a withdrawal, asks for a payment page and sends its player there.
  */
 final class DemoSite
 {
@@ -69,24 +76,56 @@ final class DemoSite
         }
         Pages::sameSite($request);
 
-        return $this->in($slug, function () use ($request, $slug): Response {
+        return $this->in($slug, function () use ($request, $slug): Response|RedirectResponse {
             $direction = $request->input('direction') === 'WITHDRAWAL' ? 'WITHDRAWAL' : 'DEPOSIT';
+            $player = self::who($request);
             $cur = trim(Settings::currency());
+            $on = DemoWorld::integration();
+            $standard = Integrations::tellsResults(app(Integrations::class)->get($on));
+            $order = 'DEMO-'.strtoupper(Str::random(8));
+            $taken = false;
             try {
-                $amount = Money::parse(['amount' => str_contains($a = str_replace([',', ' '], '', (string) $request->input('amount')), '.') ? $a : $a.'.00', 'currency' => $cur], $cur);
-                $key = T::q('api_credentials')->where('status', 'ACTIVE')->whereNull('overlap_until')->orderBy('id')->first() ?? throw DomainError::because('SERVICE_UNAVAILABLE');
-                $s = app(CheckoutSessions::class)->create($key, ['direction' => $direction, 'player_id' => self::who($request), 'player_name' => DemoWorld::PLAYERS[self::who($request)], 'amount_policy' => ['type' => 'FIXED', 'amount' => $amount->amount],
-                    'currency' => $cur, 'allowed_methods' => null, 'return_context' => ['from' => 'demo betting site'], 'payout_destination' => null, 'locale' => null]);
+                $typed = str_replace([',', ' '], '', (string) $request->input('amount'));
+                $amount = $typed === '' && $direction === 'DEPOSIT' && $standard ? null : Money::parse(['amount' => str_contains($typed, '.') ? $typed : $typed.'.00', 'currency' => $cur], $cur);
+                $key = DemoWorld::key();
+                // A withdrawal starts at the betting site: it checks the balance and takes the money, before it calls Lala Pay.
+                if ($direction === 'WITHDRAWAL' && $standard && $amount !== null) {
+                    if (! TestSite::take($on, $player, $amount, $order)) {
+                        return $this->page($request, $slug, problem: 'You do not have so much balance.');
+                    }
+                    $taken = true;
+                    if ($request->input('form') === 'own') {
+                        app(DirectWithdrawals::class)->create($key, $order, $player, DemoWorld::PLAYERS[$player], $amount, (string) $request->input('method'), (string) $request->input('number'), (string) $request->input('holder'), ['from' => 'demo betting site']);
+
+                        return redirect("/demo/bet/$slug?order=$order", 303);
+                    }
+                }
+                $s = app(CheckoutSessions::class)->open($key, ['direction' => $direction, 'player_id' => $player, 'player_name' => DemoWorld::PLAYERS[$player], 'amount_policy' => $amount === null ? self::anyAmount($cur) : ['type' => 'FIXED', 'amount' => $amount->amount],
+                    'currency' => $cur, 'allowed_methods' => null, 'return_context' => ['from' => 'demo betting site'], 'payout_destination' => null, 'locale' => null] + ($standard ? ['return_url' => Pages::origin()."/demo/bet/$slug?order=$order"] : []), $order);
             } catch (DomainError $e) {
+                if ($taken) {
+                    TestSite::giveBack($on, $order, $player);
+                }
                 $env = $e->envelope('');
 
                 return $this->page($request, $slug, problem: match ($e->errorCode) {
-                    'LIMIT_EXCEEDED' => 'This amount is too small or too large.', 'SERVICE_UNAVAILABLE' => 'Payments are stopped at the moment.', 'VALIDATION_FAILED' => 'Please write an amount like 500 or 500.00.', default => $env['message']
+                    'LIMIT_EXCEEDED' => 'This amount is too small or too large.', 'SERVICE_UNAVAILABLE' => 'Payments are stopped at the moment.', 'VALIDATION_FAILED' => $request->input('form') === 'own' ? 'Please check the amount and the account number.' : 'Please write an amount like 500 or 500.00.', default => $env['message']
                 });
             }
+            $url = ProviderApi::checkoutUrl((string) $s['token']);
 
-            return $this->page($request, $slug, window: ProviderApi::checkoutUrl($s['token']), direction: $direction);
+            // The standard way is a full page of its own. The older connection shows the payment inside the page of the betting site.
+            return $standard ? redirect()->away($url, 303) : $this->page($request, $slug, window: $url);
         });
+    }
+
+    /** @return array{type: string, min: string, max: string} */
+    private static function anyAmount(string $currency): array
+    {
+        $min = Money::db((string) (Limits::value('deposit_min') ?? '1.00'), $currency);
+        $max = Money::db((string) (Limits::value('deposit_max') ?? '100000.00'), $currency);
+
+        return ['type' => 'RANGE', 'min' => $min->amount, 'max' => $max->amount];
     }
 
     public function player(Request $request, string $slug): RedirectResponse
@@ -97,10 +136,10 @@ final class DemoSite
         return redirect("/demo/bet/$slug", 303)->withCookie(Cookie::create('lp_demo_player', array_key_exists($p, DemoWorld::PLAYERS) ? $p : 'demo-abebe', time() + 86400, '/demo', null, $request->isSecure(), true, false, Cookie::SAMESITE_LAX));
     }
 
-    private function page(Request $request, string $slug, ?string $window = null, ?string $direction = null, ?string $problem = null): Response
+    private function page(Request $request, string $slug, ?string $window = null, ?string $problem = null): Response
     {
         $player = self::who($request);
-        $integration = (int) T::q('tenant_provider_integrations')->orderBy('id')->value('id');
+        $integration = DemoWorld::integration();
         $wallet = DB::table('sim_wallets')->where(['integration_id' => $integration, 'player_id' => $player])->first();
         $rows = [];
         foreach (['DEPOSIT', 'WITHDRAWAL'] as $kind) {
@@ -110,9 +149,36 @@ final class DemoSite
         }
         usort($rows, static fn (array $a, array $b): int => $b['created_at'] <=> $a['created_at']);
         $checkout = Pages::origin((string) config('lalapay.urls.checkout'));
+        $pay = "'self'".($checkout === '' ? '' : ' '.$checkout);
 
-        return response()->view('demo.bet', ['title' => Settings::tenant()->name, 'brand' => Branding::wire(), 'slug' => $slug, 'player' => $player, 'players' => DemoWorld::PLAYERS, 'wallet' => $wallet, 'currency' => trim(Settings::currency()), 'rows' => array_slice($rows, 0, 8), 'window' => $window, 'direction' => $direction, 'problem' => $problem, 'open' => OpenDemo::on()], $problem === null ? 200 : 422)
-            ->header('Content-Security-Policy', SecurityHeaders::policy("'none'", "'self'".($checkout === '' ? '' : ' '.$checkout)))->header('Cache-Control', 'no-store, private');
+        return response()->view('demo.bet', ['title' => Settings::tenant()->name, 'brand' => Branding::wire(), 'slug' => $slug, 'player' => $player, 'players' => DemoWorld::PLAYERS, 'wallet' => $wallet, 'currency' => trim(Settings::currency()), 'rows' => array_slice($rows, 0, 8), 'window' => $window, 'problem' => $problem,
+            'result' => $this->result($integration, $player, (string) $request->query('order')), 'standard' => Integrations::tellsResults(app(Integrations::class)->get($integration)), 'methods' => Methods::query()->orderBy('m.sort_order')->get()->filter(static fn (object $m): bool => Methods::usable($m, 'WITHDRAWAL'))->mapWithKeys(static fn (object $m): array => [$m->code => Methods::name($m)])->all(), 'old' => array_filter($request->only(['amount', 'method', 'number', 'holder']), is_string(...)),
+             'open' => OpenDemo::on()], $problem === null ? 200 : 422)
+            ->header('Content-Security-Policy', SecurityHeaders::policy("'none'", $pay, $pay))->header('Cache-Control', 'no-store, private');
+    }
+
+    /**
+     * The player came back from the payment page. The betting site shows what its own server was told, not what the address says.
+     *
+     * @return array{kind: string, tone: string, text: string}|null
+     */
+    private function result(int $integration, string $player, string $order): ?array
+    {
+        $s = preg_match('/^DEMO-[A-Z0-9]{8}$/', $order) === 1 ? app(CheckoutSessions::class)->ofOrder($integration, $order) : null;
+        if ($s === null || T::find('player_refs', (int) $s->player_ref_id)->provider_player_id !== $player) {
+            return null;
+        }
+        $m = ResultMessages::last($s);
+        $kind = $s->direction === 'DEPOSIT' ? 'Deposit' : 'Withdrawal';
+        $back = $s->direction === 'DEPOSIT' ? '' : ' Your balance is back.';
+
+        return ['kind' => $kind] + match ($m['result'] ?? null) {
+            null => ['tone' => 'info', 'text' => 'We are waiting for the result. Reload this page in a moment.'],
+            'SUCCESS' => ['tone' => 'good', 'text' => number_format((float) $m['final_amount']['amount'], 2).' '.$m['final_amount']['currency'].($s->direction === 'DEPOSIT' ? ' was added to your balance.' : ' was sent to your bank account.')],
+            'CANCELLED' => ['tone' => 'info', 'text' => 'It was cancelled.'.$back],
+            'EXPIRED' => ['tone' => 'warn', 'text' => 'The time is over.'.$back],
+            default => ['tone' => 'bad', 'text' => 'It did not work.'.$back],
+        };
     }
 
     /**

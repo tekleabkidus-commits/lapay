@@ -37,10 +37,12 @@ return [
     ],
     'auth' => ['max_failures' => 10, 'lock_minutes' => 15, 'reset_minutes' => 30, 'invite_hours' => 72, 'min_password' => 12, 'step_up_seconds' => 300],
     'checkout_ttl_seconds' => 1800,
+    // In the standard connection the betting site has already taken the money when this page opens, so an unused one ends sooner.
+    'withdrawal_page_seconds' => 900,
     'approval_hours' => 24,
 
     'provider' => [
-        'timeouts' => ['creditPlayer' => 8, 'holdWithdrawal' => 8, 'confirmWithdrawal' => 15, 'releaseWithdrawal' => 15, 'refundWithdrawal' => 15, 'lookupPlayer' => 5, 'getTransactionStatus' => 5],
+        'timeouts' => ['creditPlayer' => 8, 'holdWithdrawal' => 8, 'confirmWithdrawal' => 15, 'releaseWithdrawal' => 15, 'refundWithdrawal' => 15, 'reportPaymentResult' => 15, 'lookupPlayer' => 5, 'getTransactionStatus' => 5],
         'recovery_backoff' => [5, 15, 30, 60, 120, 300, 600],
         'circuit_failures' => 5,
         'circuit_open_seconds' => 60,

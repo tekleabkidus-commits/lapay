@@ -13,10 +13,10 @@ import { Shell, type NavGroup } from '../shared/shell';
 import { Badge, Button, Dialog, Note, Toasts } from '../shared/ui';
 import { Me, useCan } from './can';
 import { Accounts, Agent, Agents, Approvals, Commission, Debts, Fundings, Ledger } from './agents';
-import { ApiLog, Integration, WebhookLog } from './connect';
+import { ApiLog, Integration, Results, WebhookLog } from './connect';
 import { Audit, FloatControl, Fraud, PresencePage, RankingPage, Report, Reports } from './insight';
 import { Branding, Emergency, Features, Limits, LimitsForm, Methods, Reasons, Routing, Settings, TelegramSettings } from './settings';
-import { Dashboard, Deposit, Deposits, History, Manual, Manuals, Search, Withdrawal, Withdrawals } from './work';
+import { Dashboard, Deposit, Deposits, History, Manual, Manuals, Search, Searches, Withdrawal, Withdrawals } from './work';
 
 const slug = location.pathname.split('/')[2] ?? '';
 
@@ -36,7 +36,7 @@ function App({ me }: { me: Json }) {
     { items: [{ to: '/', label: 'Overview' }, { to: '/approvals', label: 'Approvals', n: o.approvals }] },
     { title: 'Work', items: [
       { to: '/deposits', label: 'Deposits', show: can('deposits.view'), n: o.deposits_late }, { to: '/withdrawals', label: 'Withdrawals', show: can('withdrawals.view'), n: (o.withdrawals_frozen ?? 0) + (o.withdrawals_problem ?? 0) },
-      { to: '/manual-deposits', label: 'Manual deposits', show: can('manual_deposits.view') && f.manual_deposits }, { to: '/funding', label: 'Top-up and cash-out', show: can('funding_requests.view'), n: o.funding }, { to: '/search', label: 'Find anything', show: can('support_lookup.view') }] },
+      { to: '/manual-deposits', label: 'Manual deposits', show: can('manual_deposits.view') && f.manual_deposits }, { to: '/payment-searches', label: 'Missing payments', show: can('deposits.view'), n: o.searches }, { to: '/funding', label: 'Top-up and cash-out', show: can('funding_requests.view'), n: o.funding }, { to: '/search', label: 'Find anything', show: can('support_lookup.view') }] },
     { title: 'Agents', items: [
       { to: '/agents', label: 'Agents', show: can('agents.view') }, { to: '/accounts', label: 'Payment accounts', show: can('agent_payment_accounts.view'), n: o.accounts }, { to: '/ledger', label: 'Balance entries', show: can('agents.view_ledger') },
       { to: '/debts', label: 'Debts', show: can('agents.view_ledger'), n: o.debts }, { to: '/commission', label: 'Commission', show: can('commission.post') }, { to: '/presence', label: 'Who is online', show: can('presence.view') }, { to: '/ranking', label: 'Ranking', show: can('ranking.view') }] },
@@ -61,6 +61,7 @@ function App({ me }: { me: Json }) {
         <Route path="/deposits"><Deposits /></Route><Route path="/deposits/:ref">{(p) => <Deposit key={p.ref} reference={p.ref} />}</Route>
         <Route path="/withdrawals"><Withdrawals /></Route><Route path="/withdrawals/:ref">{(p) => <Withdrawal key={p.ref} reference={p.ref} />}</Route>
         <Route path="/manual-deposits"><Manuals /></Route><Route path="/manual-deposits/:ref">{(p) => <Manual key={p.ref} reference={p.ref} />}</Route>
+        <Route path="/payment-searches"><Searches /></Route>
         <Route path="/search"><Search /></Route><Route path="/history/:ref">{(p) => <History key={p.ref} reference={p.ref} />}</Route>
         <Route path="/approvals"><Approvals /></Route><Route path="/funding"><Fundings /></Route>
         <Route path="/agents"><Agents /></Route><Route path="/agents/:ref">{(p) => <Agent key={p.ref} reference={p.ref} />}</Route>
@@ -69,7 +70,7 @@ function App({ me }: { me: Json }) {
         <Route path="/fraud"><Fraud /></Route><Route path="/reports"><Reports /></Route><Route path="/reports/:id">{(p) => <Report key={p.id} id={p.id} />}</Route><Route path="/float-control"><FloatControl /></Route><Route path="/audit"><Audit /></Route>
         <Route path="/emergency"><Emergency /></Route><Route path="/limits"><Limits /></Route><Route path="/methods"><Methods /></Route><Route path="/settings"><Settings /></Route><Route path="/routing"><Routing /></Route><Route path="/reasons"><Reasons /></Route><Route path="/features"><Features /></Route><Route path="/branding"><Branding /></Route><Route path="/telegram"><TelegramSettings /></Route>
         <Route path="/people"><PeopleRoles /></Route>
-        <Route path="/integration"><Integration /></Route><Route path="/integration/webhooks"><WebhookLog /></Route><Route path="/integration/log"><ApiLog /></Route>
+        <Route path="/integration"><Integration /></Route><Route path="/integration/webhooks"><WebhookLog /></Route><Route path="/integration/log"><ApiLog /></Route><Route path="/integration/results/:id">{(p) => <Results key={p.id} id={p.id} />}</Route>
         <Route path="/messages"><Messages go={go} /></Route><Route path="/account"><Security me={me} /></Route>
         <Route><Redirect to="/" /></Route>
       </Switch>

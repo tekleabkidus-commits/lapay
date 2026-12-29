@@ -24,6 +24,7 @@ use App\Modules\ManualDeposits\ManualDeposits;
 use App\Modules\Presence\Presence;
 use App\Modules\Providers\Fake\FakeProviderAdapter;
 use App\Modules\Providers\Setup;
+use App\Modules\Providers\Standard\TestSite;
 use App\Modules\Sandbox\Sandbox;
 use App\Modules\Tenancy\Methods;
 use App\Modules\Tenancy\Provisioner;
@@ -97,6 +98,10 @@ final class DemoWorld
                 }
                 // The system may have a new address since the last time; the payment window opens only on addresses it knows.
                 DB::table('iframe_allowed_origins')->insertOrIgnore(['tenant_id' => $old->id, 'origin' => Pages::origin()]);
+                // Demo companies from before the standard connection get it too; the older one stays as it is.
+                if (! DB::table('tenant_provider_integrations as i')->join('provider_definitions as p', 'p.id', '=', 'i.provider_id')->where(['i.tenant_id' => $old->id, 'p.code' => 'STANDARD'])->exists()) {
+                    Ctx::as((int) $old->id, fn () => $this->connection(), Actor::system());
+                }
                 $say("$name exists already.");
 
                 continue;
@@ -121,14 +126,9 @@ final class DemoWorld
         $people = array_map(fn (array $s): int => $this->person('TENANT', $s[0], "$s[1]@$slug.invalid", $s[2]), self::STAFF);
         $actor = new Actor('TENANT', $people[0]);
         Ctx::as(Ctx::tenant(), function () use ($slug, $ready): void {
-            app(Setup::class)->connect('FAKE', 'SANDBOX');
-            $integration = (int) T::q('tenant_provider_integrations')->value('id');
-            app(Credentials::class)->issue($integration);
+            $this->connection();
             foreach (array_unique([Pages::origin()]) as $o) {
                 T::put('iframe_allowed_origins', ['origin' => $o]);
-            }
-            foreach (self::PLAYERS as $id => $name) {
-                FakeProviderAdapter::wallet($integration, $id, $name, '50000.00');
             }
             foreach (self::AGENTS as $i => [$name, $login, $balance, $accounts]) {
                 $agent = $this->agent($slug, $name, $login, $i === 2 ? 'dawit' : null, $accounts);
@@ -152,6 +152,27 @@ final class DemoWorld
                 app(Provisioner::class)->setStatus('ACTIVE', 'Demo company');
             }
         }, $actor);
+    }
+
+    /** The standard connection to the built-in betting site, with a key and players who have some balance. */
+    private function connection(): void
+    {
+        $integration = app(Setup::class)->connect('STANDARD', 'SANDBOX')['id'];
+        app(Credentials::class)->issue($integration);
+        foreach (self::PLAYERS as $id => $name) {
+            FakeProviderAdapter::wallet($integration, $id, $name, '50000.00');
+        }
+    }
+
+    /** The newest connection of a demo company, and its key. */
+    public static function integration(): int
+    {
+        return (int) T::q('tenant_provider_integrations')->orderByDesc('id')->value('id');
+    }
+
+    public static function key(): object
+    {
+        return T::q('api_credentials')->where(['status' => 'ACTIVE', 'integration_id' => self::integration()])->whereNull('overlap_until')->first() ?? throw DomainError::because('SERVICE_UNAVAILABLE');
     }
 
     /** @param array<string, string> $accounts */
@@ -274,10 +295,13 @@ final class DemoWorld
     {
         static $n = 0;
         $player = array_keys(self::PLAYERS)[$n++ % 3];
-        $key = T::q('api_credentials')->where('status', 'ACTIVE')->first();
+        $order = 'DEMO-'.strtoupper(Str::random(8));
+        if ($direction === 'WITHDRAWAL') {
+            TestSite::take(self::integration(), $player, Money::db($amount), $order);
+        }
 
-        return app(CheckoutSessions::class)->create($key, ['direction' => $direction, 'player_id' => $player, 'player_name' => self::PLAYERS[$player], 'amount_policy' => ['type' => 'FIXED', 'amount' => $amount], 'currency' => trim(Settings::currency()),
-            'allowed_methods' => null, 'return_context' => null, 'payout_destination' => null, 'locale' => null])['session'];
+        return app(CheckoutSessions::class)->open(self::key(), ['direction' => $direction, 'player_id' => $player, 'player_name' => self::PLAYERS[$player], 'amount_policy' => ['type' => 'FIXED', 'amount' => $amount], 'currency' => trim(Settings::currency()),
+            'allowed_methods' => null, 'return_context' => null, 'payout_destination' => null, 'locale' => null], $order)['session'];
     }
 
     private function asPlayer(object $s, callable $f): mixed
@@ -293,9 +317,14 @@ final class DemoWorld
             return;
         }
         Ctx::as((int) $id, static function (): void {
+            $sandbox = app(Sandbox::class);
+            $on = self::integration();
             $flows = ['deposit_ok', 'deposit_ok', 'deposit_ok', 'withdrawal_ok', 'withdrawal_ok', 'deposit_less', 'deposit_not_found', 'deposit_expired', 'withdrawal_player_cancels'];
+            if (isset($sandbox->flows($on)['withdrawal_own_form'])) {
+                array_push($flows, 'withdrawal_own_form', 'withdrawal_player_leaves', 'deposit_player_leaves');
+            }
             try {
-                app(Sandbox::class)->play((int) T::q('tenant_provider_integrations')->value('id'), $flows[array_rand($flows)]);
+                $sandbox->play($on, $flows[array_rand($flows)]);
             } catch (DomainError) {
                 // Somebody stopped payments or changed the company while testing. That is what it is for.
             }

@@ -10,6 +10,7 @@ use App\Kernel\Financial\Tx;
 use App\Kernel\Tenancy\Actor;
 use App\Kernel\Tenancy\Ctx;
 use App\Kernel\Tenancy\T;
+use App\Modules\Checkout\CheckoutSessions;
 use App\Modules\Deposits\Deposits;
 use App\Modules\Emergency\Emergency;
 use App\Modules\Providers\Executor;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\DB;
 /** Every minute: everything that must happen because time passed or a process died. Each row is handled on its own. */
 final class Sweeps
 {
-    public function __construct(private Executor $executor, private Deposits $deposits, private Withdrawals $withdrawals) {}
+    public function __construct(private Executor $executor, private Deposits $deposits, private Withdrawals $withdrawals, private CheckoutSessions $sessions) {}
 
     /** @return array<string, int> */
     public function minute(): array
@@ -46,7 +47,11 @@ final class Sweeps
                 AND p.created_at < now() - make_interval(secs => s.obligation_escalation_seconds) LIMIT 200", static fn (int $id) => Alerts::raise('P1', 'debt_unpaid', (string) $id, 'An agent still owes money after the allowed time.', ['pending_reversal_id' => $id])),
             'funding_late' => $this->each("SELECT id, tenant_id FROM float_funding_requests WHERE status IN ('SUBMITTED','UNDER_REVIEW','APPROVED') AND sla_alerted_at IS NULL AND review_sla_at < now() LIMIT 200", $this->fundingLate(...)),
             'approvals_expired' => $this->expireApprovals(),
-            'sessions_expired' => DB::update("UPDATE checkout_sessions SET status = 'EXPIRED' WHERE status = 'ACTIVE' AND expires_at < now()"),
+            // A betting site that changes the balance itself is told about each page nobody used; the others need no message.
+            'sessions_reported' => $this->each("SELECT s.id, s.tenant_id FROM checkout_sessions s JOIN tenant_provider_integrations i ON i.id = s.integration_id JOIN provider_definitions p ON p.id = i.provider_id
+                WHERE s.status = 'ACTIVE' AND s.expires_at <= now() AND p.integration_pattern = 'PSP_CALLBACK' ORDER BY s.expires_at LIMIT 1000", fn (int $id) => $this->sessions->close($id, 'TIME')),
+            'sessions_expired' => DB::update("UPDATE checkout_sessions s SET status = 'EXPIRED' FROM tenant_provider_integrations i JOIN provider_definitions p ON p.id = i.provider_id
+                WHERE i.id = s.integration_id AND p.integration_pattern <> 'PSP_CALLBACK' AND s.status = 'ACTIVE' AND s.expires_at < now()"),
             'brakes_released' => $this->each("SELECT id, tenant_id FROM emergency_controls WHERE status = 'ACTIVE' AND auto_expires_at <= now() LIMIT 100", static fn (int $id) => app(Emergency::class)->expire($id)),
         ];
     }

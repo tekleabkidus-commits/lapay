@@ -29,13 +29,13 @@ final class SecurityHeaders
         return $response;
     }
 
-    public static function policy(string $frameAncestors, string $frameSrc = "'none'"): string
+    public static function policy(string $frameAncestors, string $frameSrc = "'none'", string $formAction = "'self'"): string
     {
         $ws = config('reverb.apps.apps.0.options.host');
         $connect = "'self'".($ws ? ' wss://'.$ws.' ws://'.$ws.':*' : '');
         $dev = app()->isLocal() && is_file(public_path('hot')) ? ' http://localhost:5173 ws://localhost:5173' : '';
 
         return "default-src 'self'; script-src 'self'$dev; style-src 'self' 'unsafe-inline'$dev; img-src 'self' data: blob:; font-src 'self' data:; connect-src $connect$dev; "
-            ."frame-src $frameSrc; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors $frameAncestors";
+            ."frame-src $frameSrc; object-src 'none'; base-uri 'none'; form-action $formAction; frame-ancestors $frameAncestors";
     }
 }

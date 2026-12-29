@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('checkout/v1')->middleware(['rate:checkout-address,600', PlayerSession::class, 'rate:checkout,90'])->controller(CheckoutApi::class)->group(static function (): void {
     Route::get('session', 'session');
     Route::get('transaction', 'transaction');
+    Route::post('close', 'close')->middleware('rate:checkout-close,10,600');
     Route::post('deposits', 'createDeposit')->middleware(['rate:checkout-create,30', 'idem:checkout.deposit']);
     Route::post('deposits/payment', 'submitPayment')->middleware(['rate:checkout-create,30', 'idem:checkout.payment']);
     Route::post('uploads', 'upload')->middleware('rate:checkout-upload,6,600');

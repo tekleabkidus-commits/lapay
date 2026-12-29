@@ -15,8 +15,10 @@ use App\Modules\Deposits\Deposits;
 use App\Modules\Features\Features;
 use App\Modules\Files\Files;
 use App\Modules\Limits\Limits;
+use App\Modules\Providers\Integrations;
 use App\Modules\Tenancy\Branding;
 use App\Modules\Tenancy\Methods;
+use App\Modules\Tenancy\Settings;
 use App\Modules\Views\PublicStatus;
 use App\Modules\Withdrawals\Withdrawals;
 use Illuminate\Http\JsonResponse;
@@ -32,7 +34,7 @@ final class CheckoutApi
         $policy = T::json($s->amount_policy);
         $codes = T::json($s->allowed_methods);
         // A deposit needs an agent with an account at that bank, so a bank without one is not offered.
-        $served = $s->direction === 'DEPOSIT' ? T::q('agent_payment_accounts')->where('status', 'ACTIVE')->whereIn('agent_id', T::q('agents')->where('status', 'ACTIVE')->select('id'))->distinct()->pluck('payment_method_id')->map(intval(...))->all() : null;
+        $served = $s->direction === 'DEPOSIT' ? Methods::withAgents() : null;
         $methods = Methods::query()->orderBy('m.sort_order')->get()->filter(static fn (object $m): bool => Methods::usable($m, $s->direction) && ($served === null || in_array((int) $m->id, $served, true)) && ($codes === [] || in_array($m->code, $codes, true)))->map(static function (object $m) use ($s, $cur): array {
             [$min, $max] = Limits::bounds($s->direction, $m, $cur);
 
@@ -40,11 +42,16 @@ final class CheckoutApi
         })->values()->all();
         $brand = Branding::wire();
         $options = T::json(T::q('tenant_iframe_configurations')->value('event_options'));
+        // In the standard connection the betting site changes the balance itself, and our page may stand alone.
+        $standard = Integrations::tellsResults(app(Integrations::class)->get((int) $s->integration_id));
+        $rules = Settings::row();
+        $picture = $rules->deposit_picture_required ? 'MUST' : (Features::on('deposit_proof_upload') ? 'MAY' : 'NO');
 
-        return response()->json(['data' => ['session_ref' => $s->token_ref, 'direction' => $s->direction, 'status' => $s->status, 'expires_at' => Ref::iso($s->expires_at),
+        return response()->json(['data' => ['session_ref' => $s->token_ref, 'direction' => $s->direction, 'status' => $s->status === 'ACTIVE' && strtotime($s->expires_at) <= time() ? 'EXPIRED' : $s->status, 'closed_by' => $s->closed_by, 'expires_at' => Ref::iso($s->expires_at), 'server_time' => Ref::iso(now()->toIso8601String()),
+            'player_id' => T::find('player_refs', (int) $s->player_ref_id)->provider_player_id, 'order_number' => $s->provider_intent_id === null ? null : T::find('provider_intents', (int) $s->provider_intent_id)->provider_intent_reference, 'return_url' => $s->return_url, 'site_keeps_balance' => $standard,
             'amount' => ['type' => $policy['type']] + array_map(static fn (string $a): array => ['amount' => $a, 'currency' => $cur], array_diff_key($policy, ['type' => 1])),
-            'currency' => $cur, 'methods' => $methods, 'proof_upload' => Features::on('deposit_proof_upload'), 'brand' => array_intersect_key($brand, array_flip(['brand_name', 'primary_logo_url', 'primary_color', 'accent_color', 'background_color', 'text_color', 'support_telegram_link', 'support_phone', 'support_email'])),
-            'origins' => T::q('iframe_allowed_origins')->pluck('origin')->all(), 'direct_open' => (bool) ($options['direct_open'] ?? false), 'transaction' => $this->transactionOf($s)]]);
+            'currency' => $cur, 'methods' => $methods, 'proof' => ['code' => $rules->deposit_code_required, 'picture' => $picture], 'brand' => array_intersect_key($brand, array_flip(['brand_name', 'primary_logo_url', 'primary_color', 'accent_color', 'background_color', 'text_color', 'support_telegram_link', 'support_phone', 'support_email'])),
+            'origins' => T::q('iframe_allowed_origins')->pluck('origin')->all(), 'direct_open' => $standard || ($options['direct_open'] ?? false), 'transaction' => $this->transactionOf($s)]]);
     }
 
     public function createDeposit(Request $request, Deposits $deposits): JsonResponse
@@ -59,7 +66,7 @@ final class CheckoutApi
     public function submitPayment(Request $request, Deposits $deposits): JsonResponse
     {
         $s = $this->side($request, 'DEPOSIT');
-        $in = In::take($request, ['reference' => 'required|string|min:4|max:100', 'proof_upload_id' => 'nullable|string|max:60']);
+        $in = In::take($request, ['reference' => 'nullable|string|min:4|max:100', 'proof_upload_id' => 'nullable|string|max:60']);
         $deposits->submitPayment($s, $in['reference'], Files::owned($in['proof_upload_id'], 'DEPOSIT_PROOF', 'PLAYER', (int) $s->id));
 
         return $this->answer($s);
@@ -68,7 +75,9 @@ final class CheckoutApi
     public function upload(Request $request, Files $files): JsonResponse
     {
         $s = $this->side($request, 'DEPOSIT');
-        Features::need('deposit_proof_upload');
+        if (! Settings::row()->deposit_picture_required) {
+            Features::need('deposit_proof_upload');
+        }
         $in = In::take($request, ['file' => 'required|file']);
         $f = $files->store($in['file'], 'DEPOSIT_PROOF', 'PLAYER', (int) $s->id);
 
@@ -92,6 +101,18 @@ final class CheckoutApi
         $withdrawals->cancelByPlayer($s);
 
         return $this->answer($s);
+    }
+
+    /** The player pressed X before anything started. */
+    public function close(Request $request, CheckoutSessions $sessions): JsonResponse
+    {
+        $s = self::s($request);
+        // A page with a wallet behind it took nothing, so it stays open until its time ends, as before.
+        if (Integrations::tellsResults(app(Integrations::class)->get((int) $s->integration_id))) {
+            $sessions->close((int) $s->id, 'PLAYER');
+        }
+
+        return response()->json(['data' => ['status' => T::find('checkout_sessions', (int) $s->id)->status]]);
     }
 
     public function transaction(Request $request): JsonResponse

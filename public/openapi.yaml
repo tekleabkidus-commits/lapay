@@ -1,10 +1,14 @@
 openapi: 3.1.0
 info:
   title: Lala Pay API for betting sites
-  version: 1.0.0
+  version: 1.1.0
   license: { name: For customers of Lala Pay, identifier: LicenseRef-Proprietary }
   description: |
-    Open a payment window for a player, read payments, and compare every day.
+    Open a payment page for a player, get the result on your server, and compare every day.
+
+    In the standard connection your site changes the player's balance itself: it takes the amount before a withdrawal, and adds it
+    after a deposit. We send your server one signed result message for each order (see the webhook `orderResult`) and repeat it
+    until you answer `{"status":"OK"}`.
 
     Every request is signed. Send three headers:
 
@@ -23,7 +27,8 @@ paths:
     post:
       tags: [Sessions]
       operationId: createCheckoutSession
-      summary: Open a payment window for a player
+      summary: Open a payment page for a player
+      description: Send the player to `embed_url`. For a withdrawal, take the amount from the player before you call.
       parameters:
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 200 }, description: The same key with the same data gives the same answer. }
       requestBody:
@@ -31,7 +36,7 @@ paths:
         content: { application/json: { schema: { $ref: '#/components/schemas/NewSession' } } }
       responses:
         '201':
-          description: The window is ready
+          description: The page is ready
           content: { application/json: { schema: { type: object, required: [session], properties: { session: { $ref: '#/components/schemas/Session' } } } } }
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
@@ -55,10 +60,96 @@ paths:
       tags: [Sessions]
       operationId: revokeCheckoutSession
       summary: End an open session
-      description: Safe to repeat. A payment that has started goes on.
+      description: Safe to repeat. A payment that has started goes on. In the standard connection you get the result CANCELLED.
       parameters: [{ $ref: '#/components/parameters/SessionRef' }]
       responses:
         '200': { description: The session, content: { application/json: { schema: { $ref: '#/components/schemas/SessionState' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/withdrawals:
+    post:
+      tags: [Payments]
+      operationId: createWithdrawal
+      summary: A withdrawal from your own form
+      description: Standard connection only. Take the amount from the player first. When the answer is an error, no withdrawal exists, so give the amount back.
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 200 }, description: The same key with the same data gives the same answer. }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/NewWithdrawal' } } }
+      responses:
+        '201': { description: The withdrawal has started, content: { application/json: { schema: { $ref: '#/components/schemas/SessionState' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/withdrawals/{ref}/cancel:
+    post:
+      tags: [Payments]
+      operationId: cancelWithdrawal
+      summary: Stop a withdrawal
+      description: Works until an agent has started. After that the answer is 409.
+      parameters:
+        - { name: ref, in: path, required: true, schema: { type: string, pattern: '^WD-' } }
+      responses:
+        '200': { description: The order, content: { application/json: { schema: { $ref: '#/components/schemas/SessionState' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/orders:
+    get:
+      tags: [Payments]
+      operationId: getOrder
+      summary: What happened to one order, asked with your own number
+      parameters:
+        - { name: provider_intent_reference, in: query, required: true, schema: { type: string, maxLength: 200 } }
+      responses:
+        '200': { description: The order, content: { application/json: { schema: { $ref: '#/components/schemas/SessionState' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/methods:
+    get:
+      tags: [Service]
+      operationId: listMethods
+      summary: Banks and wallets, with the smallest and largest amount
+      parameters:
+        - { name: direction, in: query, required: true, schema: { $ref: '#/components/schemas/Direction' } }
+      responses:
+        '200': { description: The list, content: { application/json: { schema: { $ref: '#/components/schemas/Methods' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/payment-searches:
+    post:
+      tags: [Payments]
+      operationId: searchPayment
+      summary: The player says a payment was sent, but the deposit ended without it
+      description: Send the number from the bank, a picture of the receipt, or both. While a search is open, the same one comes back.
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 200 }, description: The same key with the same data gives the same answer. }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/NewPaymentSearch' } } }
+      responses:
+        '201': { description: People are looking, content: { application/json: { schema: { $ref: '#/components/schemas/PaymentSearch' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/payment-searches/{ref}:
+    get:
+      tags: [Payments]
+      operationId: getPaymentSearch
+      summary: Read one search
+      parameters:
+        - { name: ref, in: path, required: true, schema: { type: string, pattern: '^PS-' } }
+      responses:
+        '200': { description: The search, content: { application/json: { schema: { $ref: '#/components/schemas/PaymentSearch' } } } }
         '401': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
   /v1/transactions:
@@ -118,7 +209,7 @@ paths:
     post:
       tags: [Messages]
       operationId: sendCallback
-      summary: Tell Lala Pay what your wallet did
+      summary: Tell Lala Pay that you took something back
       description: |
         Signed with the callback secret, not with your key:
         `X-Signature = hex(HMAC-SHA256(callback secret, X-Timestamp + "." + raw body))`.
@@ -137,6 +228,28 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
 webhooks:
+  orderResult:
+    post:
+      operationId: receiveResult
+      summary: We tell your server the result of an order
+      description: |
+        Standard connection. `X-Signature = hex(HMAC-SHA256(result secret, X-Timestamp + "." + raw body))`.
+        Answer HTTP 200 with `{"status":"OK"}`, or `{"status":"REFUSED","reason":"…"}` when you will never do it. After any other
+        answer the same message comes again with the same `message_id`, until you answer. Do the work one time only.
+      security: []
+      parameters:
+        - { name: X-Timestamp, in: header, required: true, schema: { type: string } }
+        - { name: X-Signature, in: header, required: true, schema: { type: string } }
+        - { name: X-Signature-Previous, in: header, schema: { type: string }, description: For 24 hours after a new secret was made. Signed with the old one. }
+        - { name: X-LalaPay-Message-Id, in: header, required: true, schema: { type: string } }
+        - { name: X-LalaPay-Attempt, in: header, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { $ref: '#/components/schemas/ResultMessage' } } }
+      responses:
+        '200':
+          description: You have it, or you refuse it
+          content: { application/json: { schema: { type: object, required: [status], properties: { status: { enum: [OK, REFUSED] }, reason: { type: string, maxLength: 40 }, transaction_id: { type: string, maxLength: 100, description: Your own number. We keep it. } } } } }
+        '401': { description: The signature is wrong. }
   paymentChanged:
     post:
       operationId: receiveWebhook
@@ -186,15 +299,16 @@ components:
         amount_policy: { $ref: '#/components/schemas/AmountPolicy' }
         methods: { type: array, maxItems: 50, items: { type: string }, description: "Only these banks and wallets. Without it, all." }
         locale: { type: string, maxLength: 10 }
-        provider_intent_reference: { type: string, maxLength: 200, description: Your order number. It belongs to one session for ever. }
-        return_context: { type: object, description: Comes back in every webhook. At most 4096 bytes. }
+        provider_intent_reference: { type: string, maxLength: 200, description: Your order number. It belongs to one session for ever. The standard connection needs it. }
+        return_url: { type: string, format: uri, maxLength: 2000, description: Where the player goes back to. The website must be saved with us. Coming back is not a proof of payment. }
+        return_context: { type: object, description: Comes back in every message. At most 4096 bytes. }
     Session:
       type: object
       required: [token, token_ref, embed_url, expires_at, direction, amount_policy, methods]
       properties:
         token: { type: [string, 'null'] }
         token_ref: { type: string }
-        embed_url: { type: [string, 'null'], format: uri, description: Show it in an iframe without changing it. Null when the session of this order has already ended. }
+        embed_url: { type: [string, 'null'], format: uri, description: Send the player there, without changing it. Null when the session of this order has already ended. }
         expires_at: { type: string, format: date-time }
         direction: { $ref: '#/components/schemas/Direction' }
         amount_policy: { $ref: '#/components/schemas/AmountPolicy' }
@@ -204,9 +318,94 @@ components:
       required: [token_ref, status, expires_at]
       properties:
         token_ref: { type: string }
-        status: { type: string, examples: [ACTIVE, EXPIRED, REVOKED] }
+        status: { type: string, examples: [ACTIVE, CONSUMED, EXPIRED, REVOKED] }
         expires_at: { type: string, format: date-time }
+        provider_intent_reference: { type: string }
         transaction: { $ref: '#/components/schemas/Transaction' }
+        result_message:
+          description: Standard connection only. The newest result message, or null when there is no result yet.
+          oneOf:
+            - { type: 'null' }
+            - allOf:
+                - { $ref: '#/components/schemas/ResultMessage' }
+                - type: object
+                  required: [delivery]
+                  properties:
+                    delivery: { type: object, required: [state, attempts], properties: { state: { enum: [TRYING, ACCEPTED, REFUSED] }, attempts: { type: integer }, last_attempt_at: { type: [string, 'null'], format: date-time }, answer: { type: [string, 'null'] } } }
+    NewWithdrawal:
+      type: object
+      required: [provider_intent_reference, player, amount, method, destination]
+      properties:
+        provider_intent_reference: { type: string, maxLength: 200, description: Your order number. One order is paid at most one time. }
+        player:
+          type: object
+          required: [provider_player_id]
+          properties: { provider_player_id: { type: string, maxLength: 100 }, display_name: { type: string, maxLength: 100 } }
+        amount: { $ref: '#/components/schemas/Money' }
+        method: { type: string, description: A code from /v1/methods. }
+        destination:
+          type: object
+          required: [account_number, account_holder]
+          properties: { account_number: { type: string, maxLength: 60 }, account_holder: { type: string, minLength: 2, maxLength: 120 } }
+        return_context: { type: object, description: Comes back in every message. At most 4096 bytes. }
+    ResultMessage:
+      type: object
+      required: [message_id, version, type, result, reason, provider_intent_reference, reference, session_ref, player_id, requested_amount, final_amount, method, return_context, decided_at]
+      properties:
+        message_id: { type: string, description: The same in every repeat. }
+        version: { const: 1 }
+        type: { enum: [deposit.result, withdrawal.result, payment_search.result, test] }
+        result: { enum: [SUCCESS, FAILED, CANCELLED, EXPIRED] }
+        reason: { enum: [null, NOT_STARTED, PLAYER_LEFT, CLOSED_BY_SITE, KEY_STOPPED, NOT_PAID, NO_AGENT, PAYMENT_NOT_FOUND, ADDED_BY_HAND, PLAYER_CANCELLED, STOPPED_BY_SUPPORT, WRONG_DETAILS, NOT_POSSIBLE] }
+        provider_intent_reference: { type: [string, 'null'], description: Null only for a payment that an agent added without an order. }
+        reference: { type: [string, 'null'], description: Our number. Null when the player started nothing. }
+        session_ref: { type: [string, 'null'] }
+        player_id: { type: string }
+        requested_amount: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/Money' }] }
+        final_amount: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/Money' }], description: What was really paid. Only with SUCCESS. }
+        method: { type: [string, 'null'] }
+        return_context: { type: object }
+        decided_at: { type: string, format: date-time }
+        related_reference: { type: [string, 'null'], description: The earlier deposit that this one belongs to. }
+        search_reference: { type: [string, 'null'] }
+    Methods:
+      type: object
+      required: [direction, currency, methods]
+      properties:
+        direction: { $ref: '#/components/schemas/Direction' }
+        currency: { type: string }
+        methods:
+          type: array
+          items:
+            type: object
+            required: [code, name, available, min, max, account_number_pattern]
+            properties:
+              code: { type: string, examples: [TELEBIRR] }
+              name: { type: string }
+              available: { type: boolean, description: For deposits, false when no agent has an account there. }
+              min: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/Money' }] }
+              max: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/Money' }] }
+              account_number_pattern: { type: [string, 'null'], description: A regular expression for the number of the account. }
+    NewPaymentSearch:
+      type: object
+      description: Your order number or our DP number, and what the player has.
+      properties:
+        provider_intent_reference: { type: string, maxLength: 200 }
+        reference: { type: string, pattern: '^DP-' }
+        external_reference: { type: string, minLength: 4, maxLength: 100, description: The number from the bank. }
+        note: { type: string, maxLength: 1000 }
+        pictures: { type: array, maxItems: 3, items: { type: string, contentEncoding: base64, description: 'JPG, PNG or WEBP, at most 2 MB' } }
+    PaymentSearch:
+      type: object
+      required: [reference, status, deposit_reference, provider_intent_reference, found, created_at, closed_at]
+      properties:
+        reference: { type: string }
+        status: { enum: [OPEN, FOUND, NOT_FOUND] }
+        deposit_reference: { type: string }
+        provider_intent_reference: { type: [string, 'null'] }
+        found: { oneOf: [{ type: 'null' }, { type: object, required: [public_ref, amount], properties: { public_ref: { type: string }, amount: { $ref: '#/components/schemas/Money' } } }] }
+        created_at: { type: string, format: date-time }
+        closed_at: { type: [string, 'null'], format: date-time }
     Transaction:
       type: object
       required: [public_ref, direction, status, requested_amount, method, created_at, updated_at, return_context]
@@ -223,7 +422,7 @@ components:
         return_context: { type: object }
         cancel_origin: { type: string, description: Cancelled withdrawals only }
         cancellable: { type: boolean, description: Withdrawals only }
-        provider_finality: { type: string, description: 'Withdrawals only. FINALIZED means that your wallet took the held balance.' }
+        provider_finality: { type: string, description: 'Withdrawals only. FINALIZED means that the balance is taken for good.' }
     FinalTransaction:
       allOf:
         - { $ref: '#/components/schemas/Transaction' }

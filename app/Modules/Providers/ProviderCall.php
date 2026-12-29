@@ -8,7 +8,10 @@ use App\Kernel\Money\Money;
 
 final readonly class ProviderCall
 {
-    /** @param array<string, mixed> $config the integration's non-secret settings */
+    /**
+     * @param  array<string, mixed>  $config  the integration's non-secret settings
+     * @param  array<string, mixed>  $message  the finished result message, for connections that only want to be told the result
+     */
     public function __construct(
         public int $integrationId,
         public string $operation,
@@ -20,5 +23,6 @@ final readonly class ProviderCall
         public int $attempt = 1,
         public int $timeoutSeconds = 8,
         public array $config = [],
+        public array $message = [],
     ) {}
 }

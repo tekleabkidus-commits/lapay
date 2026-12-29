@@ -6,7 +6,8 @@ namespace App\Modules\Providers;
 
 /**
  * What a betting company's wallet must be able to do. An adapter makes one attempt, never retries, never touches our tables,
- * and answers AMBIGUOUS whenever it is not certain. Real providers are added by writing one of these.
+ * and answers AMBIGUOUS whenever it is not certain. Real providers are added by writing one of these. A connection that only wants
+ * to be told the result (Standard\StandardAdapter) also has reportPaymentResult.
  */
 interface ProviderAdapter
 {

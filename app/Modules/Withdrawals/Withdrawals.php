@@ -36,8 +36,8 @@ use App\Modules\Tenancy\Settings;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Player withdrawals, flows 7 to 16 and 24. The player's money is held at the betting site first; an agent pays from their own
- * bank account; only then does the agent's balance grow. After an agent says "I paid", nothing can cancel it automatically.
+ * Player withdrawals, flows 7 to 16 and 24. The player's money is taken or held at the betting site first; an agent pays from
+ * their own bank account; only then does the agent's balance grow. After an agent says "I paid", nothing cancels it automatically.
  */
 final class Withdrawals implements AppliesProviderResult
 {
@@ -176,13 +176,16 @@ final class Withdrawals implements AppliesProviderResult
         }
     }
 
-    public function cancelByPlayer(object $session): object
+    /** The player, or the betting site for its player. Possible until an agent starts to pay. */
+    public function cancelByPlayer(object $session, bool $site = false): object
     {
-        Features::need('player_withdrawal_cancel');
+        if (! $site) {
+            Features::need('player_withdrawal_cancel');
+        }
         $id = (int) (T::q('withdrawal_requests')->where('checkout_session_id', $session->id)->value('id') ?? throw DomainError::notFound());
 
-        return Tx::run(function () use ($id, $session): object {
-            $cap = Settings::row()->player_withdrawal_cancels_per_day;
+        return Tx::run(function () use ($id, $session, $site): object {
+            $cap = $site ? null : Settings::row()->player_withdrawal_cancels_per_day;
             Tx::advisory(Ctx::tenant().':player:'.$session->player_ref_id);
             $w = T::lock('withdrawal_requests', $id);
             if (! in_array($w->status, ['PLAYER_BALANCE_HELD', 'AGENT_ASSIGNED'], true)) {

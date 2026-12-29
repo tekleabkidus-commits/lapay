@@ -15,7 +15,7 @@
   </figure>
 </section>
 <section class="border-y border-line bg-card"><div class="wrap grid md:grid-cols-3 md:divide-x divide-line max-md:divide-y">
-  @foreach ([['One integration, every bank', 'Add Lala Pay one time. New banks and wallets appear in the same window without new code on your side.'], ['Balance first', 'An agent pays in a balance before the first payment. The open risk is never larger than that balance.'], ['Checked, not believed', 'Every payment needs a transaction number. A number works one time. Every day the books are counted again from the start.']] as $i => [$h, $t])
+  @foreach ([['One integration, every bank', 'Add Lala Pay one time. New banks and wallets appear on the same page without new code on your side.'], ['Balance first', 'An agent pays in a balance before the first payment. The open risk is never larger than that balance.'], ['Checked, not believed', 'Every payment needs a transaction number. A number works one time. Every day the books are counted again from the start.']] as $i => [$h, $t])
   <div class="py-9 {{ $i ? 'md:ps-8' : '' }} {{ $i < 2 ? 'md:pe-8' : '' }}"><h2 class="text-xl font-semibold">{{ $h }}</h2><p class="mt-2 text-soft">{{ $t }}</p></div>
   @endforeach
 </div></section>

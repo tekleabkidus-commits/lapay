@@ -12,7 +12,7 @@ import { Button, Card, Note, Page, Toasts, cx, useTick } from '../shared/ui';
 import { word } from '../shared/words';
 import { Accounts, Balance, Funding, Performance, TelegramPage } from './money';
 import { beep, installOffer, startWorker, usePush } from './pwa';
-import { Deposit, Deposits, Home, Manual, Withdrawal, Withdrawals } from './work';
+import { Deposit, Deposits, Home, Manual, Searches, Withdrawal, Withdrawals } from './work';
 
 const slug = location.pathname.split('/')[2] ?? '';
 const base = '/agents/' + slug;
@@ -54,9 +54,10 @@ function App({ me }: { me: Json }) {
     ['/deposits', 'Deposits', s?.waiting.deposits ?? 0, 'M12 4v12m-5-5l5 5 5-5M5 20h14'],
     ['/withdrawals', 'Withdrawals', s?.waiting.withdrawals ?? 0, 'M12 16V4M7 9l5-5 5 5M5 20h14'],
     ['/balance', 'Balance', 0, 'M4 7h16v12H4zM4 11h16M15 15h2'],
-    ['/more', 'More', 0, 'M5 12h.01M12 12h.01M19 12h.01'],
+    ['/more', 'More', s?.waiting.searches ?? 0, 'M5 12h.01M12 12h.01M19 12h.01'],
   ];
-  const more: [string, string, boolean][] = [['/manual', 'Manual deposit', features.manual_deposits], ['/funding', 'Top-up and cash-out', features.agent_topup_requests || features.agent_cashout_requests], ['/accounts', 'Payment accounts', true], ['/performance', 'My results', true], ['/telegram', 'Telegram', true], ['/messages', 'Messages', true], ['/security', 'Password and devices', true]];
+  const searches = s?.waiting.searches ?? 0;
+  const more: [string, string, boolean][] = [['/searches', 'Missing payments', true], ['/manual', 'Manual deposit', features.manual_deposits], ['/funding', 'Top-up and cash-out', features.agent_topup_requests || features.agent_cashout_requests], ['/accounts', 'Payment accounts', true], ['/performance', 'My results', true], ['/telegram', 'Telegram', true], ['/messages', 'Messages', true], ['/security', 'Password and devices', true]];
   const at = (p: string) => (p === '/' ? path === '/' : path.startsWith(p));
   const here = nav.some(([p]) => p !== '/more' && at(p)) ? null : '/more';
 
@@ -65,7 +66,7 @@ function App({ me }: { me: Json }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:top-2 focus:start-2 focus:bg-card focus:p-3 focus:rounded-lg">Go to content</a>
       <nav aria-label="Main" className="max-lg:hidden border-e border-line p-4 space-y-1 bg-card sticky top-0 h-dvh overflow-y-auto">
         <div className="px-3 pb-4 pt-1"><Mark name={me.company.agent_portal_display_name ?? me.company.brand_name} logo={me.company.primary_logo_url} /></div>
-        {[...nav.slice(0, 4).map(([p, l, n]) => [p, l, n] as const), ...more.filter((m) => m[2]).map(([p, l]) => [p, l, 0] as const)].map(([p, l, n]) => <NavLink key={p} to={p} on={at(p)} n={n}>{l}</NavLink>)}
+        {[...nav.slice(0, 4).map(([p, l, n]) => [p, l, n] as const), ...more.filter((m) => m[2]).map(([p, l]) => [p, l, p === '/searches' ? searches : 0] as const)].map(([p, l, n]) => <NavLink key={p} to={p} on={at(p)} n={n}>{l}</NavLink>)}
       </nav>
       <div className="min-w-0 pb-20 lg:pb-0">
         <header className="sticky top-0 z-20 bg-card border-b border-line px-4 py-1.5 flex items-center gap-2 pt-[max(0.375rem,env(safe-area-inset-top))]">
@@ -87,6 +88,7 @@ function App({ me }: { me: Json }) {
             <Route path="/deposits/:ref">{(p) => <Deposit key={p.ref} reference={p.ref} />}</Route>
             <Route path="/withdrawals"><Withdrawals /></Route>
             <Route path="/withdrawals/:ref">{(p) => <Withdrawal key={p.ref} reference={p.ref} />}</Route>
+            <Route path="/searches"><Searches manual={!!features.manual_deposits} /></Route>
             <Route path="/manual"><Manual /></Route>
             <Route path="/balance"><Balance /></Route>
             <Route path="/funding"><Funding features={features} can={s?.can ?? me.can} /></Route>
@@ -96,7 +98,7 @@ function App({ me }: { me: Json }) {
             <Route path="/messages"><Messages go={go} /></Route>
             <Route path="/security"><Security me={me} /></Route>
             <Route path="/more"><Page title="More">
-              <Card flush><ul className="divide-y divide-line">{more.filter((m) => m[2]).map(([p, l]) => <li key={p}><Link href={p} className="flex justify-between px-4 py-3.5 hover:bg-raise">{l}<span aria-hidden className="text-soft">›</span></Link></li>)}</ul></Card>
+              <Card flush><ul className="divide-y divide-line">{more.filter((m) => m[2]).map(([p, l]) => <li key={p}><Link href={p} className="flex justify-between px-4 py-3.5 hover:bg-raise"><span>{l}{p === '/searches' && searches > 0 && <b className="text-bad"> ({searches})</b>}</span><span aria-hidden className="text-soft">›</span></Link></li>)}</ul></Card>
               <Help b={me.company} /><Button kind="plain" wide onClick={() => void signOut('/auth/v1/agent')}>Sign out</Button>
             </Page></Route>
             <Route><Redirect to="/" /></Route>

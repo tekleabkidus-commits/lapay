@@ -62,7 +62,7 @@ export async function open() {
     await page.goto(`${base}/demo/bet/${slug}`);
     if (name) { await Promise.all([page.waitForNavigation(), page.selectOption('#who', { label: name })]); }
     page.balance = async () => { await page.goto(`${base}/demo/bet/${slug}`); return Number((await page.locator('header b').nth(1).innerText()).replace(/[^\d.]/g, '')); };
-    page.pay = async (amount, kind) => { await page.fill('[name=amount]', amount); await page.click(`button[value=${kind}]`); return page.frameLocator('#lalapay'); };
+    page.pay = async (amount, kind) => { await page.goto(`${base}/demo/bet/${slug}`); await page.locator('[name=amount]').first().fill(amount); await Promise.all([page.waitForURL(/\/checkout\//), page.click(`button[value=${kind}]`)]); };
     return page;
   };
   const shot = async (page, name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };

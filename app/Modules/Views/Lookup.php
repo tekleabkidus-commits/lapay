@@ -24,8 +24,10 @@ final class Lookup
         }
         Trail::audit('support.searched', 'support', null, null, ['q' => Vault::mask($text)]);
         $norm = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $text));
-        $deposits = Show::deposits()->where(static fn ($q) => $q->where('d.reference', strtoupper($text))->orWhere('p.provider_player_id', $text)->orWhereIn('d.id', T::q('external_transaction_refs')->where(['usage_type' => 'DEPOSIT_SUBMISSION', 'ref_norm' => $norm])->select('source_id')));
-        $withdrawals = Show::withdrawals()->where(static fn ($q) => $q->where('w.reference', strtoupper($text))->orWhere('p.provider_player_id', $text)->orWhere('x.ref_norm', $norm)
+        // The betting site's support knows its own order number, and maybe the number of our page.
+        $sessions = T::q('checkout_sessions')->where(static fn ($q) => $q->where('token_ref', strtoupper($text))->orWhereIn('provider_intent_id', T::q('provider_intents')->where('provider_intent_reference', $text)->select('id')))->select('id');
+        $deposits = Show::deposits()->where(static fn ($q) => $q->where('d.reference', strtoupper($text))->orWhereIn('d.checkout_session_id', clone $sessions)->orWhere('p.provider_player_id', $text)->orWhereIn('d.id', T::q('external_transaction_refs')->where(['usage_type' => 'DEPOSIT_SUBMISSION', 'ref_norm' => $norm])->select('source_id')));
+        $withdrawals = Show::withdrawals()->where(static fn ($q) => $q->where('w.reference', strtoupper($text))->orWhereIn('w.checkout_session_id', clone $sessions)->orWhere('p.provider_player_id', $text)->orWhere('x.ref_norm', $norm)
             ->orWhereIn('s.pii_vault_id', T::q('player_pii_vault')->where('search_token', app(Vault::class)->token('PAYOUT_DESTINATION', $text))->select('id')));
         $manuals = Show::manuals()->where('d.status', '<>', 'DRAFT')->where(static fn ($q) => $q->where('d.reference', strtoupper($text))->orWhere('p.provider_player_id', $text)->orWhereIn('d.id', T::q('external_transaction_refs')->where(['usage_type' => 'MANUAL_DEPOSIT', 'ref_norm' => $norm])->select('source_id')));
         $agents = T::q('agents as a')->leftJoin('agent_credentials as c', 'c.agent_id', '=', 'a.id')->where(static fn ($q) => $q->where('a.public_ref', strtoupper($text))->orWhere('a.phone', $text)->orWhere('c.login_identifier', $text)->orWhereRaw('a.display_name ILIKE ?', ['%'.addcslashes($text, '%_\\').'%']));

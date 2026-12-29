@@ -61,7 +61,7 @@ final class Features
             'psp_callback_deposits' => $capability("c.callback_ack_semantics = 'FINANCIAL_FINALITY' OR c.supports_status_lookup") ? null : 'callback_finality',
             'outbound_webhooks', 'tenant_reconciliation_feed' => T::q('api_credentials')->where('status', 'ACTIVE')->exists() ? null : 'active_credential',
             'telegram_notifications' => T::q('tenant_settings')->whereNotNull('telegram_token_ref')->exists() ? null : 'telegram_bot',
-            'player_withdrawal_cancel' => $capability("c.withdrawal_mode = 'RESERVE_CONFIRM_RELEASE' OR c.refund_idempotency OR c.refund_status_lookup") ? null : 'release_or_refund',
+            'player_withdrawal_cancel' => $capability("c.withdrawal_mode IN ('RESERVE_CONFIRM_RELEASE','PSP_CALLBACK') OR c.refund_idempotency OR c.refund_status_lookup") ? null : 'release_or_refund',
             'agent_cashout_requests' => DB::table('platform_feature_boundaries')->where(['tenant_id' => Ctx::tenant(), 'key' => 'agent_topup_requests'])->exists() ? null : 'agent_topup_requests',
             default => null,
         };

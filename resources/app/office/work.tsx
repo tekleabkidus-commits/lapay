@@ -6,7 +6,7 @@ import { DayBars, Tile } from '../shared/chart';
 import { Proof, Timeline } from '../shared/parts';
 import { Show, useAction, useGet, useList } from '../shared/query';
 import { long } from '../shared/time';
-import { Amount, Badge, Button, Card, Countdown, Empty, ErrorNote, Facts, More, Note, Page, Select, Table, Tabs, Time, type Col } from '../shared/ui';
+import { Amount, Badge, Button, Card, Countdown, Dialog, Empty, ErrorNote, Facts, More, Note, Page, Select, Table, Tabs, Time, type Col } from '../shared/ui';
 import { word } from '../shared/words';
 import { useCan } from './can';
 
@@ -30,7 +30,7 @@ export function Dashboard({ q }: { q: any }) {
         const o = d.open;
         const todo = ([
           ['Deposits answered too late', o.deposits_late, '/deposits?show=waiting_for_agent', 'bad', can('deposits.view')], ['Withdrawals frozen', o.withdrawals_frozen, '/withdrawals?show=frozen', 'bad', can('withdrawals.view')], ['Withdrawals that need a decision', o.withdrawals_problem, '/withdrawals?show=problem', 'bad', can('withdrawals.view')],
-          ['Approvals waiting', o.approvals, '/approvals', 'warn', true], ['Top-up and cash-out requests', o.funding, '/funding', 'warn', can('funding_requests.view')], ['Payment accounts to approve', o.accounts, '/accounts', 'warn', can('agent_payment_accounts.view')],
+          ['Approvals waiting', o.approvals, '/approvals', 'warn', true], ['Missing payments to look for', o.searches, '/payment-searches', 'warn', can('deposits.view')], ['Top-up and cash-out requests', o.funding, '/funding', 'warn', can('funding_requests.view')], ['Payment accounts to approve', o.accounts, '/accounts', 'warn', can('agent_payment_accounts.view')],
           ['Deposits the betting site took back', o.taken_back, '/deposits?show=reversed', 'bad', can('deposits.view')], ['Betting site gave no clear answer', o.provider_unclear, '/deposits?show=stuck', 'warn', can('deposits.view')], ['Agents with an open debt', o.debts, '/debts', 'warn', can('agents.view_ledger')], ['Fraud alerts in 24 hours', o.fraud_signals, '/fraud', 'info', can('fraud.overview.view')],
         ] as [string, number, string, any, boolean][]).filter((x) => x[1] > 0 && x[4]);
         const here = d.presence;
@@ -129,7 +129,7 @@ export function Deposit({ reference }: { reference: string }) {
       return (
         <Page title={reference} back={<Back to="/deposits">Deposits</Back>} sub={<span className="flex flex-wrap gap-2"><Badge code={d.status} />{d.late && <Badge kind="bad">Agent is late</Badge>}{d.on_behalf && <Badge kind="info">Answered by staff</Badge>}{d.provider_reversal && d.provider_reversal !== 'NONE' && <Badge code={d.provider_reversal} />}</span>}
           actions={d.status === 'PAYMENT_SUBMITTED' && <>
-            {can('deposits.resolve_on_behalf_confirm') && <Button disabled={pending} onClick={() => ask({ title: 'Confirm for the agent', facts, warn: <>This takes the amount from the balance of <b>{d.agent?.name}</b> and gives it to the player. A second person must approve it.</>, fields: [{ name: 'amount', label: 'Amount that arrived (empty: exactly the asked amount)', type: 'amount' }], body: (v) => ({ ...v, answer: 'CONFIRM' }), reason: true, evidence: true, button: 'Ask for approval', path: `/deposits/${reference}/answer` })}>Confirm for the agent</Button>}
+            {can('deposits.resolve_on_behalf_confirm') && <Button disabled={pending} onClick={() => ask({ title: 'Confirm for the agent', facts, warn: <>This takes the amount from the balance of <b>{d.agent?.name}</b> and gives it to the player. A second person must approve it.</>, fields: [{ name: 'amount', label: 'Amount that arrived (empty: exactly the asked amount)', type: 'amount' }, ...(d.payment_reference ? [] : [{ name: 'bank_reference', label: 'Transaction code from the picture', required: true } as AskField])], body: (v) => ({ ...v, answer: 'CONFIRM' }), reason: true, evidence: true, button: 'Ask for approval', path: `/deposits/${reference}/answer` })}>Confirm for the agent</Button>}
             {can('deposits.resolve_on_behalf_pnf') && <Button kind="plain" onClick={() => ask({ title: 'Payment not found', facts, text: 'The deposit ends and the player is told that the money did not arrive.', body: () => ({ answer: 'NOT_FOUND' }), reason: true, evidence: true, danger: true, button: 'Payment not found', path: `/deposits/${reference}/answer` })}>Payment not found</Button>}</>}>
           {pending && <Note kind="warn">An approval is waiting for this deposit. <Link href="/approvals" className="underline">Approvals</Link></Note>}
           {d.provider_reversal === 'REPORTED' && (
@@ -145,6 +145,30 @@ export function Deposit({ reference }: { reference: string }) {
         </Page>
       );
     }}</Show>
+  );
+}
+
+/** A player says a payment was sent, but nobody found it. The agent looks first; staff decide. */
+export function Searches() {
+  const [v, set, s] = useFilters(['status']);
+  const q = useList<Json>('/payment-searches' + (s ? '?' + s : ''), { every: 20_000 });
+  const can = useCan();
+  const ask = useAsk();
+  const [ref, setRef] = useState<string | null>(null);
+  const one = q.rows.find((r) => r.reference === ref);
+  return (
+    <Page title="Missing payments" sub="The betting site says: this player paid, but the deposit ended without the money.">
+      <Tabs items={[['', 'All'], ['open', 'Open'], ['closed', 'Finished']]} value={v.status} onChange={(x) => set('status', x)} />
+      <ListCard q={q} open={(r) => setRef(r.reference)} empty="No missing payments." cols={[{ head: 'Number', cell: (r) => r.reference }, { head: 'Status', cell: (r) => <Badge kind={r.status === 'FOUND' ? 'good' : r.closed_at ? 'plain' : 'warn'}>{word('SEARCH_' + r.status)}</Badge> }, { head: 'Amount', r: true, cell: (r) => <Amount m={r.amount} /> }, { head: 'Player', cell: player }, { head: 'Agent', cell: (r) => <AgentLink a={r.agent} /> }, { head: 'Bank reference', cell: (r) => <span className="any">{r.bank_reference ?? '–'}</span> }, { head: 'Asked', cell: (r) => <Time at={r.created_at} /> }]} />
+      {one && (
+        <Dialog open wide onClose={() => setRef(null)} title={one.reference}>
+          <div className="space-y-4">
+            <Facts items={[['Amount', <Amount m={one.amount} />], ['Method', one.method.name], ['Deposit', <Link className="underline underline-offset-4" href={'/deposits/' + one.deposit.reference}>{one.deposit.reference}</Link>], ['Order number of the site', one.order_number ?? '–'], ['Agent', <AgentLink a={one.agent} />], ['Bank reference', one.bank_reference ?? '–'], ['Pictures', one.pictures.length ? <span className="flex flex-wrap gap-2">{one.pictures.map((f: Json, i: number) => <Proof key={f.ref} file={f} label={`Picture ${i + 1}`} />)}</span> : '–'], one.note && ['Note of the site', one.note], one.agent_note && ['Note of the agent', one.agent_note], one.staff_note && ['Decision', one.staff_note], one.found && ['Added', <Link className="underline underline-offset-4" href={'/manual-deposits/' + one.found.reference}>{money(one.found.amount)}</Link>]]} />
+            {!one.closed_at && <><p>{one.status === 'OPEN' ? 'The agent has not answered yet.' : 'The agent says the money is not there.'} If the money is there, the agent adds it by hand in the agent app. Then this search closes by itself.</p>{can('deposits.resolve_on_behalf_pnf') && <Button kind="danger" onClick={() => { setRef(null); ask({ title: 'The money is not there', facts: [['Amount', <Amount m={one.amount} />], ['Player', one.player.id], ['Agent', one.agent?.name]], text: 'The search ends and the betting site is told.', reason: 'What did you check?', danger: true, button: 'Not found', path: `/payment-searches/${one.reference}/not-found`, done: 'The betting site is told.' }); }}>The money is not there</Button>}</>}
+          </div>
+        </Dialog>
+      )}
+    </Page>
   );
 }
 

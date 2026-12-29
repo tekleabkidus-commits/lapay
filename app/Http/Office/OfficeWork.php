@@ -15,6 +15,7 @@ use App\Modules\Authorization\Access;
 use App\Modules\Deposits\Deposits;
 use App\Modules\Files\Files;
 use App\Modules\FloatLedger\LedgerCommands;
+use App\Modules\PaymentSearches\PaymentSearches;
 use App\Modules\Tenancy\Settings;
 use App\Modules\Views\Lookup;
 use App\Modules\Views\Show;
@@ -61,7 +62,7 @@ final class OfficeWork
     /** Yes needs a second person; no does not move money and needs one. */
     public function answerDeposit(Request $request, Deposits $deposits, Approvals $approvals, string $ref): JsonResponse
     {
-        $in = In::take($request, ['answer' => 'required|in:CONFIRM,NOT_FOUND', 'amount' => 'nullable|array', 'reason' => 'required|string|min:5|max:500', 'evidence' => 'nullable|array|max:10', 'evidence.*' => 'string|max:60']);
+        $in = In::take($request, ['answer' => 'required|in:CONFIRM,NOT_FOUND', 'amount' => 'nullable|array', 'reason' => 'required|string|min:5|max:500', 'bank_reference' => 'nullable|string|min:4|max:100', 'evidence' => 'nullable|array|max:10', 'evidence.*' => 'string|max:60']);
         if ($in['answer'] === 'NOT_FOUND') {
             $this->access->need('deposits.resolve_on_behalf_pnf');
             $deposits->paymentNotFound($ref, null, $in['reason'], true);
@@ -73,15 +74,35 @@ final class OfficeWork
         if ($d->status !== 'PAYMENT_SUBMITTED') {
             throw DomainError::because('INVALID_STATE_TRANSITION', null, ['status' => $d->status]);
         }
+        if ($in['bank_reference'] === null && T::q('deposit_payment_submissions')->where('deposit_id', $d->id)->value('external_ref_id') === null) {
+            throw DomainError::validation(['bank_reference' => 'REQUIRED']);
+        }
         $amount = $in['amount'] === null ? null : Money::parse($in['amount'], trim($d->currency));
         $cap = Settings::row()->on_behalf_max;
         $confirmed = $amount ?? Money::db($d->requested_amount, trim($d->currency));
         if ($cap === null || $confirmed->gt(Money::db($cap, $confirmed->currency))) {
             throw DomainError::because('LIMIT_EXCEEDED', $cap === null ? 'Set a limit for confirming on behalf of agents first.' : null, ['limit_key' => 'on_behalf_max', 'bound' => $cap ?? '0.00']);
         }
-        $a = $approvals->request('DEPOSIT_CONFIRM_ON_BEHALF', 'deposits.resolve_on_behalf_confirm', 'deposit_request', (int) $d->id, $ref, ['reference' => $ref, 'amount' => $amount?->amount, 'currency' => trim($d->currency)], $in['reason'], Files::evidence($in['evidence']));
+        $a = $approvals->request('DEPOSIT_CONFIRM_ON_BEHALF', 'deposits.resolve_on_behalf_confirm', 'deposit_request', (int) $d->id, $ref, ['reference' => $ref, 'amount' => $amount?->amount, 'currency' => trim($d->currency), 'bank_reference' => $in['bank_reference']], $in['reason'], Files::evidence($in['evidence']));
 
         return response()->json(['data' => ['approval' => Approvals::wire($a)]], 202);
+    }
+
+    public function searches(Request $request): JsonResponse
+    {
+        $in = In::take($request, ['status' => 'nullable|in:open,closed']);
+        $q = PaymentSearches::query()->when($in['status'] === 'open', static fn ($q) => $q->whereNull('p.closed_at'))->when($in['status'] === 'closed', static fn ($q) => $q->whereNotNull('p.closed_at'));
+        $pictures = $this->access->has('deposits.view_payment_proof');
+
+        return response()->json(Page::of($q, $request, static fn (object $p): array => ($pictures ? [] : ['pictures' => []]) + PaymentSearches::wire($p, true), 'p.id'));
+    }
+
+    /** Only staff may tell a player that the money is really not there. */
+    public function searchNotFound(Request $request, PaymentSearches $searches, string $ref): JsonResponse
+    {
+        $searches->notFound($ref, $this->reason($request));
+
+        return response()->json(['data' => PaymentSearches::wire(PaymentSearches::query()->where('p.reference', $ref)->first() ?? throw DomainError::notFound(), true)]);
     }
 
     /** The betting site took a credit back. Either the agent gets the money again (two people), or not. */

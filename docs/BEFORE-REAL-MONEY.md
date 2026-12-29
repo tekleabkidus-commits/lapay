@@ -6,7 +6,7 @@ The program is ready to be tested. These things are **not** done, and no program
 
 | What | Who |
 |---|---|
-| **A connection to a real betting system.** Today there is only a pretend wallet. Each betting system needs its own connection, written from its documents and tested with its test system. "Paydrom" stays locked because its documents leave questions open | Programmer, with papers from the betting system |
+| **The betting site must connect.** Its programmer builds two things from our guides (`/developers`): one request to us, and one address for our result messages. Lala Pay saves their website and connects them in the administration. A betting system that wants us to hold and move the balance needs a connection of its own; "Paydrom" stays locked because its documents leave questions open | Programmer of the betting site |
 | A lawyer's written opinion: may you do this in Ethiopia, with which licence, for betting | You and a lawyer |
 | Rules against money laundering: who checks agents and players, what is reported, how long data is kept | You and a specialist |
 | Agreements with betting companies, agents and the companies that handle data (Laravel, Resend, attachmentAV) | You and a lawyer |

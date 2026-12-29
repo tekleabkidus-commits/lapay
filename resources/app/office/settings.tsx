@@ -77,6 +77,7 @@ const sec = n('Seconds');
 const opt = (help = 'Empty: no limit'): Partial<AskField> => ({ type: 'number', help });
 const GROUPS: Record<string, G> = {
   financial: ['Money', 'Times and approvals for deposits and balances.', {
+    deposit_code_required: ['The player must send the transaction code', { type: 'check', help: 'Off: the agent types the code from the screenshot' }], deposit_picture_required: ['The player must send a screenshot', { type: 'check', help: 'At least one of these two must be on' }],
     deposit_expiry_seconds: ['Time for the player to pay', sec], agent_action_sla_seconds: ['Warn when the agent has not answered after', sec], payout_proof_threshold: ['Agent must add a receipt from this amount', { type: 'amount', help: 'Empty: never needed' }], upward_customization_max_pct: ['How much more than asked may be confirmed', { type: 'number', help: 'Percent. Empty: no limit' }],
     on_behalf_max: ['Largest deposit that staff may confirm for an agent', { type: 'amount', help: 'Empty: staff cannot confirm for agents' }], on_behalf_daily_amount: ['Together in one day', { type: 'amount', help: 'Empty: no limit' }], dual_credit_threshold: ['Adding balance needs two people from this amount', { type: 'amount', help: 'Empty: one person is enough. Taking away always needs two.' }],
     funding_request_review_sla_seconds: ['Top-up and cash-out must be answered in', sec], funding_full_cashout_only: ['Agents can only cash out the whole balance', { type: 'check' }] }],

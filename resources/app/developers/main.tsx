@@ -9,7 +9,7 @@ import { ApiProvider, Show, useAction, useGet, useWhere } from '../shared/query'
 import { Timeline } from '../shared/parts';
 import { AmountInput, Badge, Button, Card, Copy, cx, Dialog, Empty, ErrorNote, Facts, Field, Note, Page, Select, Table, Tabs, Time, Toasts } from '../shared/ui';
 import { word } from '../shared/words';
-import { ApiLog, Integration, WebhookLog } from '../office/connect';
+import { ApiLog, Integration, Results, WebhookLog } from '../office/connect';
 import { Me, useCan } from '../office/can';
 import { GUIDES } from './guides';
 
@@ -66,7 +66,7 @@ function Console({ slug, me }: { slug: string; me: Json }) {
     <Frame side={<><Side title={me.company.brand_name ?? me.company.name} items={[...tools.map(([to, l]) => [on + to, l] as [string, string]), [on + '/account', 'Your account']]} /><Side title="Guides" items={guideLinks} /></>} right={<Button small kind="quiet" onClick={() => void signOut(auth)}>Sign out</Button>}>
       <Switch>
         <Route path="/c/:s">{tools[0]?.[0] === '' ? <Tools /> : tools[0] ? <Redirect to={on + tools[0][0]} /> : <Card><Empty>You do not have the right to see technical pages. Ask the owner of your company.</Empty></Card>}</Route>
-        <Route path="/c/:s/keys"><Integration dev /></Route><Route path="/c/:s/webhooks"><WebhookLog dev /></Route><Route path="/c/:s/log"><ApiLog dev /></Route><Route path="/c/:s/account"><Security me={me} /></Route>
+        <Route path="/c/:s/keys"><Integration dev /></Route><Route path="/c/:s/webhooks"><WebhookLog dev /></Route><Route path="/c/:s/log"><ApiLog dev /></Route><Route path="/c/:s/results/:id">{(p) => <Results key={p.id} id={p.id} dev />}</Route><Route path="/c/:s/account"><Security me={me} /></Route>
         <Route><Redirect to={on} /></Route>
       </Switch>
     </Frame>
@@ -83,13 +83,13 @@ function Tools() {
         if (!d.test_company) return <Note title="Test tools work only in a test company">Your company is live. Ask Lala Pay for a test company with its own sign-in.</Note>;
         const i = list.find((x) => x.id === pick) ?? list[0];
         if (!i) return <Card><Empty>No test connection yet. Lala Pay makes it for you.</Empty></Card>;
-        return <>{list.length > 1 && <Tabs items={list.map((x) => [String(x.id), x.provider.name])} value={String(i.id)} onChange={(v) => setPick(Number(v))} />}<Sandbox key={i.id} id={i.id} ready={i.keys.some((k: Json) => k.status === 'ACTIVE')} /></>;
+        return <>{list.length > 1 && <Tabs items={list.map((x) => [String(x.id), x.provider.name])} value={String(i.id)} onChange={(v) => setPick(Number(v))} />}<Sandbox key={i.id} id={i.id} standard={!!i.results} ready={i.keys.some((k: Json) => k.status === 'ACTIVE')} /></>;
       }}</Show>
     </Page>
   );
 }
 
-function Sandbox({ id, ready }: { id: number; ready: boolean }) {
+function Sandbox({ id, ready, standard }: { id: number; ready: boolean; standard: boolean }) {
   const on = `/integrations/${id}/sandbox`;
   const q = useGet<Json>(on);
   const act = useAction();
@@ -107,13 +107,13 @@ function Sandbox({ id, ready }: { id: number; ready: boolean }) {
           <Card title="Play a whole story" sub="Webhooks go out as in real life." flush><Table rows={d.flows as Json[]} id={(f) => f.key} empty="" cols={[{ head: 'Story', cell: (f) => <><b>{f.title}</b><span className="block text-sm text-soft">{f.what}</span></> }, { head: 'Kind', cell: (f) => word(f.direction) }, { head: 'Amount', r: true, cell: (f) => digits(f.amount) }, { head: '', cell: (f) => <Button small kind="plain" disabled={!ready || act.busy} busy={running === f.key} onClick={() => void play(f.key)}>Play</Button> }]} /></Card>
           <div className="grid gap-5 lg:grid-cols-2 items-start">
             <TryWindow on={on} base={base} ready={ready} />
-            <Card title="Send a message from your side" sub="Correctly signed, to your callback address."><Button kind="plain" onClick={() => ask({ title: 'Send a message', fields: [{ name: 'event_type', label: 'Message', type: 'select', value: 'player_credit.reversed', options: [['player_credit.reversed', 'I took back the balance of a deposit'], ['withdrawal_hold.revoked', 'The held balance is gone']] }, { name: 'reference', label: 'Payment number (DP-… or WD-…)', required: true }, { name: 'amount', label: 'Amount', help: 'Empty: the right amount. Another amount: you see how we refuse it.', placeholder: '500.00' }], button: 'Send', path: on + '/callback', done: 'Sent. Look at the API log.' })}>Send message</Button></Card>
+            <Card title="Send a message from your side" sub="Correctly signed, to your callback address."><Button kind="plain" onClick={() => ask({ title: 'Send a message', fields: [{ name: 'event_type', label: 'Message', type: 'select', value: 'player_credit.reversed', options: [['player_credit.reversed', 'I took back the balance of a deposit'], ...(standard ? [] : [['withdrawal_hold.revoked', 'The held balance is gone']] as [string, string][])] }, { name: 'reference', label: 'Payment number (DP-… or WD-…)', required: true }, { name: 'amount', label: 'Amount', help: 'Empty: the right amount. Another amount: you see how we refuse it.', placeholder: '500.00' }], button: 'Send', path: on + '/callback', done: 'Sent. Look at the API log.' })}>Send message</Button></Card>
           </div>
-          <Card title="Test wallets" flush actions={<Button small kind="plain" onClick={() => ask({ title: 'Start again?', text: 'All test wallets go back to the beginning and open test windows stop working. Finished payments stay.', button: 'Start again', path: on + '/reset', done: 'Done.' })}>Start again</Button>}><Table rows={d.wallets as Json[]} id={(w) => w.player} empty="No wallets yet. The first test makes them." cols={[{ head: 'Player', cell: (w) => <><code>{w.player}</code><span className="block text-sm text-soft">{w.name}</span></> }, { head: 'Balance', r: true, cell: (w) => digits(w.balance) }, { head: 'Held', r: true, cell: (w) => digits(w.held) }]} /></Card>
-          <Card title="What we asked your wallet" sub="The last 50 calls." flush><Table rows={d.calls as Json[]} id={(_, n) => n} empty="Nothing yet." cols={[{ head: 'Operation', cell: (c) => word(c.operation) }, { head: 'Reference', cell: (c) => <code className="text-sm break-all">{c.reference}</code> }, { head: 'Player', cell: (c) => c.player }, { head: 'Amount', r: true, cell: (c) => digits(c.amount) }, { head: 'Answer', cell: (c) => word(c.result) }, { head: 'Asked', r: true, cell: (c) => `${c.calls}×` }, { head: 'When', cell: (c) => <Time at={c.at} /> }]} /></Card>
+          <Card title="Test wallets" flush actions={<Button small kind="plain" onClick={() => ask({ title: 'Start again?', text: 'All test wallets go back to the beginning and open test windows stop working. Finished payments stay.', button: 'Start again', path: on + '/reset', done: 'Done.' })}>Start again</Button>}><Table rows={d.wallets as Json[]} id={(w) => w.player} empty="No wallets yet. The first test makes them." cols={[{ head: 'Player', cell: (w) => <><code>{w.player}</code><span className="block text-sm text-soft">{w.name}</span></> }, { head: 'Balance', r: true, cell: (w) => digits(w.balance) }, ...(standard ? [] : [{ head: 'Held', r: true, cell: (w: Json) => digits(w.held) }])]} /></Card>
+          <Card title={standard ? 'What the test site did' : 'What we asked your wallet'} sub={standard ? 'It takes and gives back balance itself, and gets our result messages.' : 'The last 50 calls.'} flush><Table rows={d.calls as Json[]} id={(_, n) => n} empty="Nothing yet." cols={[{ head: 'Operation', cell: (c) => word(c.operation) }, { head: 'Reference', cell: (c) => <code className="text-sm break-all">{c.reference}</code> }, { head: 'Player', cell: (c) => c.player }, { head: 'Amount', r: true, cell: (c) => digits(c.amount) }, { head: 'Answer', cell: (c) => word(c.result) }, { head: 'Asked', r: true, cell: (c) => `${c.calls}×` }, { head: 'When', cell: (c) => <Time at={c.at} /> }]} /></Card>
         </>
       )}</Show>
-      {story && <Dialog open wide onClose={() => setStory(null)} title={story.title}><div className="space-y-4"><Facts items={[['Payment', <span className="flex gap-2 items-center"><code>{story.reference}</code><Copy text={story.reference} /></span>], ['You see', <Badge code={story.public_status} />], ['Inside Lala Pay', word(story.status)], ['Player', <code>{story.player}</code>]]} /><Timeline items={story.steps} /></div></Dialog>}
+      {story && <Dialog open wide onClose={() => setStory(null)} title={story.title}><div className="space-y-4"><Facts items={[['Payment', <span className="flex gap-2 items-center"><code>{story.reference}</code><Copy text={story.reference} /></span>], ['You see', <Badge code={story.public_status} />], ['Inside Lala Pay', word(story.status)], ['Player', <code>{story.player}</code>]]} /><Timeline items={story.steps.map((x: Json) => ({ at: x.at, to: x.text, detail: [x.area, x.detail].filter(Boolean).join(': ') }))} />{story.message && <><h3 className="font-semibold">The result message you get</h3><pre className="bg-raise rounded-lg p-3 text-sm overflow-x-auto max-h-80">{JSON.stringify(story.message, null, 2)}</pre></>}</div></Dialog>}
     </>
   );
 }

@@ -23,6 +23,8 @@ Route::prefix('agent/v1')->middleware(['signed:AGENT', 'rate:agent,600'])->group
         Route::get('withdrawal-reasons', 'reasons');
         Route::post('uploads', 'upload')->middleware('rate:upload,30,300');
         Route::get('files/{ref}', 'file');
+        Route::get('payment-searches', 'searches');
+        Route::post('payment-searches/{ref}/not-here', 'searchNo')->middleware('idem:payment_search.no');
         Route::get('manual-deposits', 'manuals');
         Route::get('manual-deposits/form', 'manualForm');
         Route::post('manual-deposits/lookup', 'manualLookup')->middleware('rate:lookup,30,300');
