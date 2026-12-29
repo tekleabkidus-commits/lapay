@@ -10,6 +10,8 @@ return [
     'demo_open' => (bool) env('LALAPAY_DEMO_OPEN', false),
     // Another sign-in name and password for the first demo administrator. The 6-digit code stays.
     'demo_admin' => ['login' => env('LALAPAY_DEMO_ADMIN_LOGIN'), 'password' => env('LALAPAY_DEMO_ADMIN_PASSWORD')],
+    // Only on a copy made for a load test: allows `lalapay:load-world`.
+    'load_test' => (bool) env('LALAPAY_LOAD_TEST', false),
     // Lets a monitoring service read /internal/health/deep and /internal/metrics.
     'internal_key' => env('INTERNAL_KEY'),
 

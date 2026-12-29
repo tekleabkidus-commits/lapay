@@ -49,3 +49,57 @@ jobs:
           php artisan lalapay:install
       - run: tests/speed/run.sh "${{ job.services.postgres.id }}" "${{ job.services.redis.id }}"
       - run: cat speed.md >> "$GITHUB_STEP_SUMMARY"
+  load:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: x, POSTGRES_DB: lapay }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    env:
+      APP_ENV: staging
+      APP_DEBUG: 'false'
+      LOG_LEVEL: error
+      DB_PASSWORD: x
+      DB_APP_PASSWORD: local-app-password
+      LALAPAY_DEMO: 'true'
+      LALAPAY_DEMO_KEY: only-for-this-test-run
+      LALAPAY_LOAD_TEST: 'true'
+      TRUST_EDGE_PROXY: 'true'
+      DB_PERSISTENT: 'true'
+      BROADCAST_CONNECTION: 'null'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '${{ env.PHP }}', extensions: 'gmp, redis', coverage: none }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+      - run: npm ci && npm run build
+      - name: Database
+        run: |
+          cp .env.example .env && sed -i 's/^APP_ENV=.*/APP_ENV=staging/; s/^APP_DEBUG=.*/APP_DEBUG=false/; s/^BROADCAST_CONNECTION=.*/BROADCAST_CONNECTION=null/' .env && php artisan key:generate --force
+          php artisan lalapay:provision-db-roles
+          php artisan migrate --force --database=pgsql_owner
+          php artisan lalapay:install
+      - name: Thirty thousand a minute on this one machine
+        run: |
+          psql -qh 127.0.0.1 -U postgres -c 'ALTER SYSTEM SET max_connections = 300' && docker restart "${{ job.services.postgres.id }}" > /dev/null && until pg_isready -qh 127.0.0.1; do sleep 1; done
+          php artisan optimize > /dev/null
+          php artisan lalapay:load-world --agents=250 > world.json || { cat world.json; exit 1; }
+          WORKERS=64 source tests/speed/serve.sh
+          php artisan horizon > horizon.log 2>&1 &
+          php artisan schedule:work > clock.log 2>&1 &
+          vmstat 15 > vmstat.log &
+          BASE=http://127.0.0.1:8080 LOAD_TEST_HOST=127.0.0.1 TARGET=30000 RAMP=120 HOLD=180 SPIKE=1.5 SPIKE_SECONDS=30 FINISH=120 HURRY=1.5 node tests/load/players.mjs world.json || code=$?
+          sleep 20
+          php artisan lalapay:doctor | grep -E '^ *(OK|WARNING|PROBLEM)? *(money|queue|clock)|money' || true
+          { cat load.md; echo; psql -h 127.0.0.1 -U postgres -d lapay -Atc "SELECT 'deposits: ' || string_agg(status || ' ' || n, ', ') FROM (SELECT status, count(*) AS n FROM deposit_requests GROUP BY 1) x" -c "SELECT 'paid out twice or not at all: ' || count(*) FROM deposit_requests d WHERE (d.status = 'CONFIRMED') <> (1 = (SELECT count(*) FROM agent_float_ledger_entries l WHERE l.transaction_reference = d.reference))" -c "SELECT 'events left: ' || count(*) FROM outbox_messages WHERE status <> 'PUBLISHED'"  -c "SELECT 'connections: ' || count(*) FROM pg_stat_activity"; echo "jobs waiting: $(docker exec "${{ job.services.redis.id }}" redis-cli eval "local n=0 for _,k in ipairs(redis.call('KEYS','*queues:*')) do local t=redis.call('TYPE',k).ok if t=='list' then n=n+redis.call('LLEN',k) end end return n" 0)"; cat vmstat.log; tail -5 storage/logs/laravel.log 2>/dev/null | cut -c1-400; } > result.md
+          cat result.md; cat result.md >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=load::$(sed 's/%/%25/g' result.md | awk '{printf "%s%%0A", $0}')"
+          exit ${code:-0}

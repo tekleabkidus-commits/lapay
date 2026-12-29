@@ -20,6 +20,8 @@ use App\Modules\Checkout\Credentials;
 use App\Modules\Deposits\Deposits;
 use App\Modules\FloatLedger\LedgerCommands;
 use App\Modules\Funding\FundingRequests;
+use App\Modules\Identity\Realm;
+use App\Modules\Identity\Sessions;
 use App\Modules\ManualDeposits\ManualDeposits;
 use App\Modules\Presence\Presence;
 use App\Modules\Providers\Fake\FakeProviderAdapter;
@@ -118,6 +120,39 @@ final class DemoWorld
         } finally {
             config(['queue.default' => $queue]);
         }
+    }
+
+    /**
+     * One more pretend company, with many agents at work, for a load test on a copy made only for that (LALAPAY_LOAD_TEST=true).
+     *
+     * @return array{slug: string, key: string, secret: string, agents: list<string>, staff: list<string>} what the pretend players and agents of the test need
+     */
+    public function loadTest(int $agents): array
+    {
+        if (! config('lalapay.load_test') || ! config('lalapay.demo') || DB::table('tenants')->where('is_demo', false)->exists()) {
+            throw new \RuntimeException('Only on a copy made for a load test: LALAPAY_DEMO=true, LALAPAY_LOAD_TEST=true, and no real company in the database.');
+        }
+        config(['broadcasting.default' => 'null']);
+        $slug = 'loadtest';
+        $id = (int) (DB::table('tenants')->where('slug', $slug)->value('id') ?? 0);
+        if ($id === 0) {
+            $id = (int) Ctx::as(null, static fn (): object => app(Provisioner::class)->create(['name' => 'Load Test', 'slug' => $slug, 'currency' => 'ETB', 'timezone' => 'Africa/Addis_Ababa', 'is_demo' => true]), Actor::system())->id;
+            Ctx::as($id, fn () => $this->company($slug, '#333333', true), Actor::system());
+        }
+        $owner = Ctx::as($id, static fn (): int => (int) T::q('tenant_users')->orderBy('id')->value('id'), Actor::system());
+
+        return Ctx::as($id, function () use ($slug, $id, $agents, $owner): array {
+            for ($i = T::q('agents')->count(); $i < $agents; $i++) {
+                $a = $this->agent($slug, "Load Agent $i", "load$i", null, ['TELEBIRR' => '09'.str_pad((string) (70000000 + $i), 8, '0', STR_PAD_LEFT)]);
+                app(LedgerCommands::class)->change('ADMIN_TOPUP', $a, Money::db('9000000.00'), 'load:start:'.$a, 'First balance');
+            }
+            $key = app(Credentials::class)->issue(self::integration());
+            $cookie = static fn (Realm $r, int $user): string => $r->cookie().'='.app(Sessions::class)->open($r, $user, $id, true, 'load test')[0];
+
+            return ['slug' => $slug, 'key' => $key['key_id'], 'secret' => $key['secret'],
+                'agents' => T::q('agents')->where('status', 'ACTIVE')->orderByDesc('id')->limit($agents)->pluck('id')->map(static fn (mixed $a): string => $cookie(Realm::Agent, (int) $a))->all(),
+                'staff' => T::q('tenant_users')->orderBy('id')->limit(3)->pluck('id')->map(static fn (mixed $u): string => $cookie(Realm::Tenant, (int) $u))->all()];
+        }, new Actor('TENANT', $owner));
     }
 
     private function company(string $slug, string $colour, bool $ready): void
