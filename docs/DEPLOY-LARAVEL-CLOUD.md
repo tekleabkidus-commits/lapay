@@ -158,7 +158,7 @@ and the secret `MAIL_PASSWORD`. Deploy, then `php artisan lalapay:doctor --mail-
 
 ## 8. The size for 30,000 requests a minute
 
-That is about 4,700 players waiting for a payment at the same moment, or about 600 new payments every minute.
+That is about 850 new payments every minute, or about 3,300 players who wait at the same moment.
 Sizes are worked out from what one request costs (see [speed](SPEED.md)). A [load test](LOAD-TEST.md) on a copy proves them.
 
 | Resource | Start | Busy hours and 30,000 a minute |

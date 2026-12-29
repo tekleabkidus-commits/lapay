@@ -1,0 +1,45 @@
+# What one request costs
+
+Measured on 29 December 2026 on one free GitHub machine (4 processors, everything on it), the version before and the lighter one
+directly after each other. Milliseconds of processor time, program + database. Other machines are faster or slower; the
+**difference** is what counts. Every push to a branch `claude/lighter…` measures again (`tests/speed/`).
+
+| Request | Before | Now |
+|---|---|---|
+| Player asks "how is my payment?" | 9.4 + 8.5 | **0.5 + 0.04** |
+| Player opens the page | 11.5 + 14.7 | 4.6 + 2.6 |
+| Betting site opens a new payment page | 18.4 + 27.9 | 7.0 + 5.2 |
+| One whole payment, each of its 6 requests | 16.0 + 23.7 | 7.3 + 5.7 |
+| Agent: anything new? | 9.7 + 13.5 | 3.8 + 2.2 |
+| Agent: home screen | 12.4 + 25.9 | 5.9 + 9.1 |
+| Agent: I am here | 10.5 + 10.9 | 4.1 + 1.3 |
+| Office: overview | 11.9 + 19.8 | 4.9 + 3.1 |
+| Office: list of deposits | 11.0 + 18.1 | 5.0 + 5.9 |
+| Messages and live updates behind one payment | 26.6 + 17.9 | 17.7 + 12.4 |
+
+"How is my payment?" went from 186 to about 4,000 answers a second on that machine.
+
+## What was changed
+
+1. **A waiting player's question is answered from memory**, before the program starts. A change of the payment makes the old answer
+   invalid at once, so nobody sees an old state. Nothing about money is ever decided from this memory.
+2. **Connections to the database stay open** (`DB_PERSISTENT=true`). Opening one cost more than the questions themselves.
+3. **One trip for each question** to the database instead of three, and fewer questions (30 instead of 61 for a new payment page).
+4. **Screens ask less often**: players in the rhythm that the server gives, agents and office only after live news, never all at
+   the same moment.
+5. **Less work behind each payment**: notifications wake only for events that have a message for somebody.
+
+Money rules, signatures, limits and the protection against double payments are the same, and all their tests still pass.
+
+## 30,000 requests a minute
+
+One payment causes about 36 requests: 25 questions of the player who waits, 7 to open the page and pay, and the agent's screens. So
+30,000 a minute is about **850 payments a minute**, with about 250 agents at work. Worked out from the table:
+
+| Processors needed | Before | Now |
+|---|---|---|
+| Web servers | 5.5 | 1.1 |
+| Workers | 0.4 | 0.3 |
+| Database | 6.6 | 1.1 |
+
+Servers should not run above 60 to 70%, so the [deploy guide](DEPLOY-LARAVEL-CLOUD.md) has about twice as much.

@@ -7,6 +7,7 @@ namespace App\Http\Checkout;
 use App\Kernel\Http\SecurityHeaders;
 use App\Modules\Checkout\StatusMemory;
 use Illuminate\Encryption\Encrypter;
+use Illuminate\Support\ConfigurationUrlParser;
 
 /**
  * Answers a waiting player's "how is my payment?" before the application starts. Most requests of the whole system are this one, and
@@ -72,9 +73,10 @@ final class QuickStatus
     {
         $store = $config['cache']['stores'][$config['cache']['default']] ?? [];
         $c = $config['database']['redis'][$store['connection'] ?? 'default'] ?? [];
-        if (($store['driver'] ?? '') !== 'redis' || ($config['database']['redis']['client'] ?? '') !== 'phpredis' || ! empty($c['url'])) {
+        if (($store['driver'] ?? '') !== 'redis' || ($config['database']['redis']['client'] ?? '') !== 'phpredis') {
             return null;
         }
+        $c = (new ConfigurationUrlParser)->parseConfiguration($c);
         $redis = self::redis($c);
         $prefix = ($config['database']['redis']['options']['prefix'] ?? '').$config['cache']['prefix'];
         $kept = $redis->get($prefix.StatusMemory::answerKey($token));
@@ -104,7 +106,8 @@ final class QuickStatus
     private static function redis(array $c): \Redis
     {
         $r = new \Redis;
-        $r->pconnect((string) $c['host'], (int) $c['port'], 0.5, 'quick-status', 0, 0.5);
+        $tls = in_array('tls', [$c['scheme'] ?? '', strtolower((string) ($c['driver'] ?? ''))], true);
+        $r->pconnect(($tls ? 'tls://' : '').$c['host'], (int) $c['port'], 0.5, 'quick-status', 0, 0.5);
         if (($c['password'] ?? null) !== null && $c['password'] !== '') {
             $r->auth(($c['username'] ?? null) === null || $c['username'] === '' ? $c['password'] : [$c['username'], $c['password']]);
         }
