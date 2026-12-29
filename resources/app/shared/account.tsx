@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ApiError, call, home, type Json, type Realm } from './api';
 import { applyBrand } from './brand';
-import { client, useAction, useGet, useSignedOut, useWhere } from './query';
+import { client, useAction, useList, useSignedOut, useWhere } from './query';
 import { setServerTime, setZone } from './time';
 import { Badge, Button, Card, Copy, Dialog, ErrorNote, Facts, Field, Note, Page, Time, fieldError, useToast } from './ui';
 
@@ -51,6 +51,8 @@ export function Gate({ realm, slug, title, children }: { realm: Realm; slug?: st
     if (slug) call<Json>('GET', `/auth/v1/brand/${encodeURIComponent(slug)}`, undefined, { quiet: true }).then((b) => { setBrand((x) => x ?? b); applyBrand(b); }).catch((e: ApiError) => { if (e.status === 404) setLost(true); });
   }, [load, slug]);
   useSignedOut(useCallback(() => setMe(null), []));
+  // Something about this person or company changed: ask again who I am and what I may do.
+  useEffect(() => { const f = () => void load(); addEventListener('lp-me', f); return () => removeEventListener('lp-me', f); }, [load]);
 
   if (lost) return <Frame brand={null} title="Address not found" sub="Please check the link you were given. The last part is the name of the company."><></></Frame>;
   if (location.pathname.endsWith('/set-password')) return <SetPassword auth={auth} brand={brand} start={location.pathname.replace(/\/set-password$/, '') || '/'} />;
@@ -214,4 +216,5 @@ export function Bell({ unread, open }: { unread: number; open: () => void }) {
     </button>
   );
 }
-export const useUnread = () => (useGet<Json>('/notifications?limit=1', { every: 60_000 }) as any);
+export const useUnread = (): number => useList<Json>('/notifications?limit=1', { every: 60_000 }).meta.unread ?? 0;
+export const reloadMe = () => dispatchEvent(new Event('lp-me'));
