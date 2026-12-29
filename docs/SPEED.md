@@ -49,4 +49,18 @@ Worked out from the table:
 
 Servers should not run above 60 to 70%, and one of them may fail, so the [deploy guide](DEPLOY-LARAVEL-CLOUD.md) has more than twice as much.
 
-RESULTS
+## Pretend players and agents on one small machine
+
+One free GitHub machine with 4 processors played everything at once: web server, workers, database, cache **and** the crowd.
+
+| | 14,200 a minute | 36,400 a minute |
+|---|---|---|
+| Machine | 30% busy | 100% busy |
+| Errors | 0 of 106,000 | 0 of 137,000 |
+| Payments | 3,082 of 3,082, each paid once | 5,549 of 5,549, each paid once |
+| 95 of 100 status answers | within 0.02 seconds | within 1.8 seconds, too slow |
+| 95 of 100 "choose a bank" | within 0.14 seconds | within 2.3 seconds, too slow |
+| Books afterwards | agree | agree |
+
+So too many people make it slow, not wrong. A second machine, slower that day, needed 8 seconds with the same crowd: the free machines
+differ. Only a [load test](LOAD-TEST.md) on the real kind of servers shows what those can do.
