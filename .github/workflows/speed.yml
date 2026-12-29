@@ -49,14 +49,3 @@ jobs:
           php artisan lalapay:install
       - run: tests/speed/run.sh "${{ job.services.postgres.id }}" "${{ job.services.redis.id }}"
       - run: cat speed.md >> "$GITHUB_STEP_SUMMARY"
-  hints:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
-        with: { php-version: '${{ env.PHP }}', extensions: 'gmp, redis', coverage: none }
-      - run: composer install --prefer-dist --no-interaction --no-progress && npm ci
-      - run: vendor/bin/pint && git diff
-      - run: vendor/bin/phpstan analyse --memory-limit=2G --no-progress --error-format=raw || true
-      - run: npm run types || true

@@ -85,6 +85,11 @@ const signed = (s, method, path, body) => {
 };
 const etb = (amount) => ({ amount, currency: 'ETB' });
 
+// The agents of the shops stay at work, as their app says every half a minute.
+const beat = () => Promise.all(w.shops.map((s) => ask('POST', '/agent/v1/presence', { headers: { Cookie: s.agent, 'X-Requested-With': 'LalaPay' }, body: { device: 'phone', active: true, visible: true } })));
+await beat();
+setInterval(beat, 20_000);
+
 // ----- the quick answer must be the same answer, and never an old one ----------------------------------------------------
 const must = (ok, what) => { if (!ok) { console.log('::error title=speed::' + what); process.exit(1); } };
 const quick = (r) => /^[0-9a-f]{32}$/.test(r.headers['x-correlation-id']);
