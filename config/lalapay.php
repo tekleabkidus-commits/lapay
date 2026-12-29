@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'name' => env('BRAND_NAME', 'Lala Pay'),
+    'demo' => (bool) env('LALAPAY_DEMO', false),
+    'demo_key' => env('LALAPAY_DEMO_KEY'),
+
+    // Public addresses. Empty means "the same address as APP_URL"; set them when the real domain exists.
+    'urls' => [
+        'app' => env('APP_URL', 'http://localhost'),
+        'checkout' => env('CHECKOUT_URL'),
+        'api' => env('API_URL'),
+    ],
+    'contact' => ['email' => env('PUBLIC_CONTACT_EMAIL'), 'phone' => env('PUBLIC_CONTACT_PHONE')],
+    // The website shows prices and legal claims only after the owner approved them.
+    'website' => ['show_pricing' => (bool) env('WEBSITE_SHOW_PRICING', false), 'show_legal_claims' => (bool) env('WEBSITE_SHOW_LEGAL_CLAIMS', false)],
+
+    // Platform defaults, used when neither the company nor the agent has a value. null = unlimited.
+    'limits' => [
+        'deposit_min' => '100.00', 'deposit_max' => '125000.00',
+        'withdrawal_min' => '100.00', 'withdrawal_max' => '125000.00',
+    ],
+
+    'session' => [
+        // seconds: [idle, absolute]
+        'AGENT' => [12 * 3600, 7 * 86400],
+        'TENANT' => [30 * 60, 12 * 3600],
+        'SAAS' => [15 * 60, 8 * 3600],
+    ],
+    'auth' => ['max_failures' => 10, 'lock_minutes' => 15, 'reset_minutes' => 30, 'invite_hours' => 72, 'min_password' => 12, 'step_up_seconds' => 300],
+    'checkout_ttl_seconds' => 1800,
+    'approval_hours' => 24,
+
+    'provider' => [
+        'timeouts' => ['creditPlayer' => 8, 'holdWithdrawal' => 8, 'confirmWithdrawal' => 15, 'releaseWithdrawal' => 15, 'refundWithdrawal' => 15, 'lookupPlayer' => 5, 'getTransactionStatus' => 5],
+        'recovery_backoff' => [5, 15, 30, 60, 120, 300, 600],
+        'circuit_failures' => 5,
+        'circuit_open_seconds' => 60,
+    ],
+
+    'routing' => [
+        // Starting values; editable per company.
+        'deposit' => ['rank_weight' => 50, 'load_weight' => 25, 'fairness_weight' => 25, 'max_attempts' => 5],
+        'withdrawal' => ['rank_weight' => 50, 'load_weight' => 25, 'fairness_weight' => 25, 'max_attempts' => 5],
+    ],
+    'ranking' => [
+        'DEPOSIT' => ['median_time' => 25, 'p90_time' => 10, 'success_rate' => 25, 'pnf_rate' => 0, 'customized_rate' => 0, 'sla_miss' => 15, 'availability' => 15, 'unique_players' => 10],
+        'WITHDRAWAL' => ['median_time' => 25, 'p90_time' => 10, 'success_rate' => 25, 'agent_caused' => 20, 'availability' => 10, 'unique_players' => 10],
+        'confidence' => ['min_transactions' => 20, 'min_days' => 3, 'prior_weight' => 20, 'window_days' => 14, 'probation_multiplier' => '0.50', 'player_cap' => 3],
+    ],
+    'fraud' => [
+        'windows_note' => 'Alert only. No rule ever blocks a person or moves money.',
+    ],
+
+    'presence' => ['store' => env('PRESENCE_STORE', env('CACHE_STORE', 'redis')), 'heartbeat_seconds' => 30],
+
+    'media' => [
+        'disk' => env('MEDIA_DISK', 'local'),
+        'max_bytes' => 10 * 1024 * 1024,
+        // clamd | hosted | basic. "basic" checks type and re-encodes pictures but has no virus engine: tests and demos only.
+        'scanner' => env('MEDIA_SCANNER', 'basic'),
+        'clamd' => ['host' => env('CLAMD_HOST', '127.0.0.1'), 'port' => (int) env('CLAMD_PORT', 3310)],
+        'hosted' => ['url' => env('MEDIA_SCANNER_URL', 'https://eu.developer.attachmentav.com/v1/scan/sync/binary'), 'key' => env('MEDIA_SCANNER_KEY')],
+    ],
+    'alerts' => ['email' => env('ALERT_EMAIL'), 'telegram_token' => env('ALERT_TELEGRAM_TOKEN'), 'telegram_chat' => env('ALERT_TELEGRAM_CHAT')],
+    'push' => ['public' => env('VAPID_PUBLIC_KEY'), 'private' => env('VAPID_PRIVATE_KEY'), 'subject' => env('VAPID_SUBJECT')],
+    'db_app' => ['username' => env('DB_APP_USERNAME'), 'password' => env('DB_APP_PASSWORD')],
+    'trust_edge' => (bool) env('TRUST_EDGE_PROXY', false),
+];
