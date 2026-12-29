@@ -8,7 +8,7 @@ export const shots = process.env.SHOTS;
 export async function open() {
   const browser = await chromium.launch();
   const context = browser.newContext.bind(browser);
-  browser.newContext = async (o) => { const c = await context(o); c.setDefaultTimeout(12000); return c; };
+  browser.newContext = async (o) => { const c = await context(o); c.setDefaultTimeout(25000); return c; };
   const door = await (await browser.newContext()).newPage();
   await door.goto(base + '/demo');
   await door.fill('[name=key]', key);

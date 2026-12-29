@@ -16,6 +16,7 @@ abstract class TestCase extends BaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withoutVite();
         if (($token = getenv('TEST_TOKEN')) !== false) {
             foreach (['pgsql', 'pgsql_owner'] as $c) {
                 config(["database.connections.$c.database" => 'lapay_test_'.$token]);

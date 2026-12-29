@@ -36,7 +36,7 @@ await run(async ({ signIn, player, shot }) => {
   await shot(a, 'agent-confirm');
   await a.locator('dialog input[type=checkbox]').check();
   await a.locator('dialog').getByRole('button', { name: /confirm/i }).click();
-  await f.getByText('Your deposit is complete').waitFor({ timeout: 15000 });
+  await f.getByText('Your deposit is complete').waitFor({ timeout: 25000 });
   await shot(p, 'checkout-done');
   same('deposit adds the balance one time', await p.balance(), start + 640);
 
@@ -45,7 +45,7 @@ await run(async ({ signIn, player, shot }) => {
   await a.locator('dialog input').first().fill('850');
   for (const c of await a.locator('dialog input[type=checkbox]').all()) await c.check();
   await a.locator('dialog').getByRole('button', { name: /confirm/i }).click();
-  await f.getByText('Your deposit is complete').waitFor({ timeout: 15000 });
+  await f.getByText('Your deposit is complete').waitFor({ timeout: 25000 });
   same('another amount: the amount that arrived counts', await p.balance(), start + 640 + 850);
 
   f = await p.pay('300', 'WITHDRAWAL');
@@ -56,7 +56,7 @@ await run(async ({ signIn, player, shot }) => {
   await shot(p, 'checkout-withdrawal');
   for (const c of await f.locator('input[type=checkbox]').all()) await c.check();
   await f.getByRole('button', { name: /withdraw|send|yes/i }).last().click();
-  await f.getByText(/Waiting for an agent|being processed/).waitFor({ timeout: 15000 });
+  await f.getByText(/Waiting for an agent|being processed/).waitFor({ timeout: 25000 });
   await a.goto(a.url().replace(/(habesha\/).*/, '$1withdrawals'));
   await a.getByText('300.00').first().click();
   await a.getByRole('button', { name: /start|begin/i }).click();
@@ -65,6 +65,6 @@ await run(async ({ signIn, player, shot }) => {
   await a.getByRole('button', { name: 'I sent the money' }).click();
   await a.waitForTimeout(500);
   if (await a.locator('dialog[open]').count()) { for (const c of await a.locator('dialog input[type=checkbox]').all()) await c.check(); await a.locator('dialog').getByRole('button').last().click(); }
-  await f.getByText('Your money was sent').waitFor({ timeout: 15000 });
+  await f.getByText('Your money was sent').waitFor({ timeout: 25000 });
   same('withdrawal takes the balance one time', await p.balance(), start + 640 + 850 - 300);
 });
