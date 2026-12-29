@@ -88,6 +88,7 @@ final class AuthController
             }
             $out['impersonated'] = $s->impersonated_by !== null;
             $out['realtime'] = Realtime::clientConfig();
+            $out['channel'] = Realtime::channelOf(Ctx::actor());
         }
 
         return response()->json(['data' => $out]);

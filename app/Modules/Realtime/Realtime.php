@@ -6,6 +6,7 @@ namespace App\Modules\Realtime;
 
 use App\Kernel\Events\Event;
 use App\Kernel\Events\EventHandler;
+use App\Kernel\Tenancy\Actor;
 use App\Kernel\Tenancy\Ctx;
 use App\Modules\Notify\Subject;
 use Illuminate\Support\Facades\Broadcast;
@@ -52,10 +53,13 @@ final class Realtime implements EventHandler
     /** Which channel may this person listen to? */
     public static function mayListen(string $channel): bool
     {
-        $a = Ctx::actor();
+        return $channel === self::channelOf(Ctx::actor());
+    }
 
+    public static function channelOf(Actor $a): ?string
+    {
         return match ($a->realm) {
-            'AGENT' => $channel === 'private-agent.'.$a->id, 'TENANT' => $channel === 'private-tenant.'.Ctx::tenant(), 'SAAS' => $channel === 'private-platform', default => false,
+            'AGENT' => 'private-agent.'.$a->id, 'TENANT' => 'private-tenant.'.Ctx::tenant(), 'SAAS' => 'private-platform', default => null,
         };
     }
 }

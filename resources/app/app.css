@@ -1,0 +1,83 @@
+@import 'tailwindcss' source('.');
+@source '../views/**/*.blade.php';
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-raise: var(--raise);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-brand: var(--brand);
+  --color-onbrand: var(--onbrand);
+  --color-good: var(--good);
+  --color-goodbg: var(--goodbg);
+  --color-warn: var(--warn);
+  --color-warnbg: var(--warnbg);
+  --color-bad: var(--bad);
+  --color-badbg: var(--badbg);
+  --color-info: var(--info);
+  --color-infobg: var(--infobg);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans Ethiopic', sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  --bg: #f6f6f3; --card: #ffffff; --raise: #efefea; --line: #dfdfd8; --ink: #1b1f1d; --soft: #5c645f;
+  --brand: #1f4d3a; --onbrand: #ffffff;
+  --good: #1c6b3c; --goodbg: #e3f2e7; --warn: #855008; --warnbg: #fbeed5; --bad: #a8261c; --badbg: #fbe6e3; --info: #1f5591; --infobg: #e4eef9;
+  --series-1: #257de0; --series-2: #f47230;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-light]) {
+    color-scheme: dark;
+    --bg: #131614; --card: #1b1f1d; --raise: #262b28; --line: #343a36; --ink: #eceeec; --soft: #a4ada7;
+    --brand: #7fc4a1; --onbrand: #10241a;
+    --good: #85d19c; --goodbg: #1b3524; --warn: #ecbb6c; --warnbg: #3a2c12; --bad: #f29a90; --badbg: #42201c; --info: #93bdee; --infobg: #1b2e45;
+    --series-1: #338ced; --series-2: #e76624;
+  }
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.5; }
+  h1, h2, h3 { text-wrap: balance; }
+  button, a, [role='button'] { touch-action: manipulation; }
+  button:not(:disabled) { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  ::placeholder { color: var(--soft); opacity: 0.8; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+@media print { .no-print { display: none !important; } }
+
+@layer components {
+  .num { font-variant-numeric: tabular-nums; }
+  .spin { width: 1em; height: 1em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block; animation: spin 0.8s linear infinite; }
+  .field { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); padding: 9px 12px; font-size: 16px; }
+  .field:hover { border-color: var(--soft); }
+  .field[aria-invalid='true'] { border-color: var(--bad); }
+  textarea.field { min-height: 88px; }
+  /* A table that becomes a list of cards on a phone: nothing is hidden, only stacked. */
+  .tbl { width: 100%; border-collapse: collapse; }
+  .tbl th { text-align: start; font-weight: 500; font-size: 13px; color: var(--soft); padding: 10px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .tbl td { padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+  .tbl tr:last-child td { border-bottom: 0; }
+  .tbl .r { text-align: end; white-space: nowrap; }
+  .tbl tbody tr.open { cursor: pointer; }
+  .tbl tbody tr.open:hover { background: var(--raise); }
+  @media (max-width: 760px) {
+    .tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .tbl, .tbl tbody, .tbl tr, .tbl td { display: block; }
+    .tbl tr { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+    .tbl tr:last-child { border-bottom: 0; }
+    .tbl td { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; border: 0; text-align: end; }
+    .tbl td::before { content: attr(data-l); color: var(--soft); font-size: 13px; text-align: start; flex: none; }
+    .tbl td[data-l='']::before { content: none; }
+    .tbl td:first-child { font-size: 16px; }
+    .tbl .r { white-space: normal; }
+  }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
