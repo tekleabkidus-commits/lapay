@@ -63,7 +63,7 @@ await run(async ({ signIn, player, shot, fits }) => {
   await p.getByRole('button', { name: 'Go back to Habesha Bet' }).click();
   await p.getByRole('heading', { name: 'Withdrawal cancelled' }).waitFor();
   await fits(p, 'checkout-withdrawal-closed');
-  await p.getByRole('button', { name: 'Back to Habesha Bet' }).click();
+  await p.getByRole('button', { name: 'Back to Habesha Bet', exact: true }).click();
   await p.waitForURL(/order=/);
   for (let i = 0; i < 20 && await p.balance() !== before; i++) await p.waitForTimeout(500);
   same('closing the page gives the balance back', await p.balance(), before);
