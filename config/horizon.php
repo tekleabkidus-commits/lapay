@@ -19,7 +19,8 @@ return [
     'prefix' => env('HORIZON_PREFIX', Str::slug((string) env('APP_NAME', 'laravel'), '_').'_horizon:'),
     'middleware' => ['api-surface'],
     'waits' => ['redis:financial' => 30, 'redis:fanout' => 120, 'redis:notifications' => 300, 'redis:background' => 600],
-    'trim' => ['recent' => 60, 'pending' => 60, 'completed' => 60, 'recent_failed' => 10080, 'failed' => 10080, 'monitored' => 10080],
+    // Finished jobs are kept only for a short time: they live in the same memory as the waiting ones.
+    'trim' => ['recent' => 10, 'pending' => 60, 'completed' => 10, 'recent_failed' => 10080, 'failed' => 10080, 'monitored' => 10080],
     'silenced' => [],
     'silenced_tags' => [],
     'metrics' => ['trim_snapshots' => ['job' => 24, 'queue' => 24]],
