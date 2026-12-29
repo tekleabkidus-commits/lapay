@@ -158,7 +158,7 @@ and the secret `MAIL_PASSWORD`. Deploy, then `php artisan lalapay:doctor --mail-
 
 ## 8. The size for 30,000 requests a minute
 
-That is about 640 new payments every minute, with about 2,500 players who wait at the same moment and 250 agents at work.
+That is about 880 new payments every minute, with about 3,400 players who wait at the same moment and 250 agents at work.
 Sizes are worked out from what one request costs (see [speed](SPEED.md)). A [load test](LOAD-TEST.md) on a copy proves them.
 
 | Resource | Start | Busy hours and 30,000 a minute |
@@ -185,3 +185,21 @@ Two limits can be changed without a new version. Everybody who is over a limit g
 | `RATE_CHECKOUT_ADDRESS` | 6000 a minute | players behind one internet address. Mobile networks put thousands of people behind one |
 
 Choose a spending **alert**, not the limit that switches the system off.
+
+### What it costs
+
+Laravel Cloud's public prices for Europe, read on 29 December 2026, without tax and without the $200 a month of the Business plan.
+Sizes are calculated, not yet proven on Laravel Cloud.
+
+| A month | Quiet start | Busy hours at 30,000 a minute | 30,000 a minute, day and night |
+|---|---|---|---|
+| Web servers | 2 Flex 2 GiB, $56 | the same + up to 4 more for 4 hours a day, $71 | 3 Pro 1 vCPU, $102 |
+| Workers | 1 Pro 1 vCPU, $34 | $34 | 2, $68 |
+| Database | 0.5 units on average, $39 | 1.3 units on average, $102 | 2 units, $155 |
+| Cache | 1 GB, $24 | $24 | 2.5 GB, $48 |
+| WebSockets | 500, $25 | 500 or 2,000, $25 to $100 | 2,000, $100 |
+| Storage and traffic | $5 | $10 | $100 |
+| **Together** | **about $185** | **about $270 to $340** | **about $575** |
+
+- **Live messages** have a daily limit: 1 million with 500 connections, 8 million with 2,000. One payment sends about 5.
+- **Old payments stay.** Each one needs about 25 KB, so every million payments add about $12 a month.

@@ -36,15 +36,17 @@ Money rules, signatures, limits and the protection against double payments are t
 
 ## 30,000 requests a minute
 
-In the load test one payment caused about 48 requests: about 36 questions of the player who waits, 7 to open the page and pay, and the
-agent's screens. So 30,000 a minute is about **640 payments a minute**, with 250 agents at work and about 2,500 players waiting.
+In the load test one payment causes about 34 requests: 23 questions of the player who waits, 7 to open the page and pay, and the agent's
+screens. So 30,000 a minute is about **880 payments a minute**, with 250 agents at work and about 3,400 players waiting.
 Worked out from the table:
 
 | Processors needed | Before | Now |
 |---|---|---|
-| Web servers | 5.4 | 1.0 |
-| Workers | 0.3 | 0.2 |
-| Database | 6.3 | 0.9 |
-| **Together** | **12** | **2.1** |
+| Web servers | 5.4 | 1.2 |
+| Workers | 0.4 | 0.3 |
+| Database | 6.6 | 1.1 |
+| **Together** | **12.4** | **2.5** |
 
 Servers should not run above 60 to 70%, and one of them may fail, so the [deploy guide](DEPLOY-LARAVEL-CLOUD.md) has more than twice as much.
+
+RESULTS
