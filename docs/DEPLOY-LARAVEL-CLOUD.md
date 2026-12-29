@@ -107,6 +107,10 @@ Two secrets (**Organization > Settings > Secrets**, then link them to the enviro
 Press **Deploy** and open the log. At the end you should see `Habesha Bet is ready.`, `Addis Play is ready.`,
 `Test Sport is ready.` and the address of the demo page.
 
+### The demo that runs now
+
+`https://lalapay.net` runs on one 2 GB server that does everything (web pages, scheduler and `php artisan horizon` as a background process), the smallest Postgres that never sleeps, a 250 MB Valkey, a 100-connection WebSocket server and one private bucket. That is enough for a demo, not for real money. Every push to the branch starts a new deployment. When `APP_URL` changes, the next deployment also lets the demo payment window open on the new address.
+
 ## 5. Check
 
 **Commands > Open console:**

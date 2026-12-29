@@ -87,8 +87,8 @@ it('publishes an API file that fits the real API', function (): void {
 
 it('opens the demo payment window on a new address too', function (): void {
     config(['lalapay.demo' => true, 'lalapay.demo_key' => 'a-long-demo-key']);
-    $w = World::make();
-    DB::table('tenants')->where('id', $w->tenant)->update(['is_demo' => true]);
+    World::make();
+    DB::table('tenants')->where('is_demo', false)->update(['is_demo' => true]);
     app(DemoWorld::class)->build(fn () => null);
     config(['lalapay.urls.app' => 'https://new.example.test']);
     app(DemoWorld::class)->build(fn () => null);
