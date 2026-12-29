@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Demo;
 
+use App\Http\Site\Pages;
 use App\Kernel\Errors\DomainError;
 use App\Kernel\Money\Money;
 use App\Kernel\Security\SecretStore;
@@ -27,6 +28,7 @@ use App\Modules\Sandbox\Sandbox;
 use App\Modules\Tenancy\Methods;
 use App\Modules\Tenancy\Provisioner;
 use App\Modules\Tenancy\Settings;
+use App\Modules\Withdrawals\Reasons;
 use App\Modules\Withdrawals\Withdrawals;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -97,7 +99,7 @@ final class DemoWorld
             app(Setup::class)->connect('FAKE', 'SANDBOX');
             $integration = (int) T::q('tenant_provider_integrations')->value('id');
             app(Credentials::class)->issue($integration);
-            foreach (array_unique([\App\Http\Site\Pages::origin()]) as $o) {
+            foreach (array_unique([Pages::origin()]) as $o) {
                 T::put('iframe_allowed_origins', ['origin' => $o]);
             }
             foreach (self::PLAYERS as $id => $name) {
@@ -227,7 +229,7 @@ final class DemoWorld
             $v = (int) $x->assignment_version;
             $w->startProcessing($agent, $x->reference, $v);
             if ($story === 'wrong_number') {
-                $r = \App\Modules\Withdrawals\Reasons::current('INVALID_ACCOUNT_NUMBER');
+                $r = Reasons::current('INVALID_ACCOUNT_NUMBER');
                 $w->reportIssue($agent, $x->reference, $v, (int) $r->id, (int) $r->version, true);
 
                 return;

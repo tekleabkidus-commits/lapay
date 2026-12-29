@@ -66,7 +66,11 @@ final class Provisioner
         DB::insert("INSERT INTO platform_feature_boundaries (tenant_id, key) SELECT ?, key FROM feature_catalog WHERE key <> 'psp_callback_deposits' ON CONFLICT DO NOTHING", [$t]);
     }
 
-    /** What is still open before the company can start. */
+    /**
+     * What is still open before the company can start.
+     *
+     * @return list<array{key: string, done: bool, required: bool}>
+     */
     public function checklist(): array
     {
         $t = Settings::tenant();

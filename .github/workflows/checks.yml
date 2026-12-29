@@ -1,0 +1,99 @@
+name: Checks
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PHP: '8.4'
+  PGPASSWORD: x
+jobs:
+  code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '${{ env.PHP }}', extensions: 'gmp, redis', coverage: none }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      - run: npm ci
+      - run: vendor/bin/pint --test
+      - run: vendor/bin/phpstan analyse --memory-limit=2G --no-progress
+      - run: npm run types
+      - run: npm run build
+      - run: composer audit --locked
+      - run: npm audit --omit=dev
+
+  money:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: x }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '${{ env.PHP }}', extensions: 'gmp, redis', coverage: none }
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      - run: composer test:prepare
+      - run: vendor/bin/pest --parallel --processes=4
+      - name: Rules inside the database, and races against it
+        run: |
+          psql -qh 127.0.0.1 -U postgres -c 'ALTER SYSTEM SET max_connections = 250' -c 'CREATE DATABASE lp_test'
+          docker restart "${{ job.services.postgres.id }}" && until pg_isready -h 127.0.0.1; do sleep 1; done
+          for f in schema additions schema_tests; do psql -v ON_ERROR_STOP=1 -qh 127.0.0.1 -U postgres -d lp_test -f "database/schema/$f.sql" > /dev/null; done
+          pip install --quiet 'psycopg[binary]==3.*'
+          python3 database/schema/concurrency_tests.py 'host=127.0.0.1 user=postgres password=x dbname=lp_test'
+
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: x, POSTGRES_DB: lapay }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    env:
+      DB_PASSWORD: x
+      DB_APP_PASSWORD: local-app-password
+      LALAPAY_DEMO: 'true'
+      LALAPAY_DEMO_KEY: only-for-this-test-run
+      BROADCAST_CONNECTION: 'null'
+      SHOTS: shots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '${{ env.PHP }}', extensions: 'gmp, redis', coverage: none }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      - run: npm ci && npm run build && npx playwright install --with-deps chromium
+      - name: Start the system with demo companies
+        run: |
+          cp .env.example .env && php artisan key:generate --force && mkdir -p shots
+          php artisan lalapay:provision-db-roles
+          php artisan migrate --force --database=pgsql_owner
+          php artisan lalapay:install
+          php artisan lalapay:demo
+          PHP_CLI_SERVER_WORKERS=8 php artisan serve --port=8000 --no-reload > shots/serve.log 2>&1 &
+          php artisan horizon > shots/horizon.log 2>&1 &
+          php artisan schedule:work > shots/clock.log 2>&1 &
+          curl --retry 30 --retry-connrefused --retry-delay 1 -sf http://localhost:8000/up > /dev/null
+      - run: node tests/browser/money.mjs
+      - run: node tests/browser/office.mjs
+      - run: node tests/browser/pages.mjs
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: shots, retention-days: 5 }

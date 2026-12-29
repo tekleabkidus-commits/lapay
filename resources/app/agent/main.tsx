@@ -8,7 +8,7 @@ import { device, useActivity, useLive } from '../shared/live';
 import { Messages } from '../shared/parts';
 import { ApiProvider, client, useAction, useGet } from '../shared/query';
 import { ago, setServerTime } from '../shared/time';
-import { Button, Card, Note, Toasts, cx, useTick } from '../shared/ui';
+import { Button, Card, Note, Page, Toasts, cx, useTick } from '../shared/ui';
 import { word } from '../shared/words';
 import { Accounts, Balance, Funding, Performance, TelegramPage } from './money';
 import { beep, installOffer, startWorker, usePush } from './pwa';
@@ -95,10 +95,10 @@ function App({ me }: { me: Json }) {
             <Route path="/telegram"><TelegramPage /></Route>
             <Route path="/messages"><Messages go={go} /></Route>
             <Route path="/security"><Security me={me} /></Route>
-            <Route path="/more">
+            <Route path="/more"><Page title="More">
               <Card flush><ul className="divide-y divide-line">{more.filter((m) => m[2]).map(([p, l]) => <li key={p}><Link href={p} className="flex justify-between px-4 py-3.5 hover:bg-raise">{l}<span aria-hidden className="text-soft">›</span></Link></li>)}</ul></Card>
               <Help b={me.company} /><Button kind="plain" wide onClick={() => void signOut('/auth/v1/agent')}>Sign out</Button>
-            </Route>
+            </Page></Route>
             <Route><Redirect to="/" /></Route>
           </Switch>
         </main>
@@ -135,7 +135,7 @@ function Freshness({ live, at, failing, busy }: { live: string; at: number; fail
 function Presence({ state, set, busy }: { state?: string; set: (busy: boolean) => void; busy: boolean }) {
   if (!state) return null;
   const on = state === 'BUSY';
-  return <Button kind="plain" small busy={busy} aria-pressed={on} onClick={() => set(!on)} title={on ? 'You get no new work' : 'Press to stop new work for a while'}><span className={cx('size-2 rounded-full', on ? 'bg-warn' : state === 'ACTIVE' ? 'bg-good' : 'bg-soft')} aria-hidden />{on ? 'Busy' : word(state)}</Button>;
+  return <Button kind="plain" small busy={busy} aria-pressed={on} onClick={() => set(!on)} title={on ? 'You get no new work' : 'Press to stop new work for a while'}><span className={cx('size-2 rounded-full', on ? 'bg-warn' : state === 'ACTIVE' ? 'bg-good' : 'bg-soft')} aria-hidden />{on ? 'Busy' : state === 'ACTIVE' ? 'Online' : word(state)}</Button>;
 }
 function PushOffer() {
   const push = usePush();

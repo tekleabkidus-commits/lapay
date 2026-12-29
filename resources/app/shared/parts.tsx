@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import type { Json } from './api';
 import { useAction, useGet, useList, useWhere } from './query';
-import { Badge, Button, Card, Check, Dialog, Empty, ErrorNote, Facts, More, Note, Time, cx, fieldError } from './ui';
+import { Badge, Button, Card, Check, Dialog, Empty, ErrorNote, Facts, More, Note, Page, Time, cx, fieldError } from './ui';
 import { word } from './words';
 
 export function Timeline({ items }: { items: Json[] }) {
@@ -62,7 +62,7 @@ export function Messages({ go, settings = true }: { go: (link: string) => void; 
   const q = useList<Json>('/notifications');
   const act = useAction();
   return (
-    <Card flush title="Messages" actions={<div className="flex gap-2">{q.meta.unread > 0 && <Button small kind="plain" onClick={() => void act.run('POST', '/notifications/read')}>Mark all as read</Button>}</div>}>
+    <Page title="Messages" actions={<div className="flex gap-2">{q.meta.unread > 0 && <Button small kind="plain" onClick={() => void act.run('POST', '/notifications/read')}>Mark all as read</Button>}</div>}><Card flush>
       {q.error && <div className="p-4"><ErrorNote error={q.error} /></div>}
       {q.data && q.rows.length === 0 && <Empty>No messages yet.</Empty>}
       <ul className="divide-y divide-line">
@@ -77,7 +77,7 @@ export function Messages({ go, settings = true }: { go: (link: string) => void; 
       </ul>
       <More q={q} />
       {settings && <div className="border-t border-line p-4"><MessageSettings /></div>}
-    </Card>
+    </Card></Page>
   );
 }
 const CHANNEL: Record<string, string> = { IN_APP: 'On this page', PUSH: 'On the phone', TELEGRAM: 'Telegram', SOUND: 'Sound' };

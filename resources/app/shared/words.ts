@@ -45,3 +45,16 @@ const FIELD: Record<string, string> = {
   WEAK: 'Use at least 12 characters that are not easy to guess.', TOO_SHORT: 'Use at least 12 characters.', TOO_COMMON: 'This password is too easy to guess.', WRONG: 'This is not correct.', EXPIRED: 'This link is too old. Ask for a new one.', BELOW_MIN: 'This is lower than the smallest value.', ABOVE_MAX: 'This is higher than the largest value.', MISSING: 'This is still missing.', NUMERIC: 'Please use a number.', DECIMAL: 'Please use a number like 100.00.', INTEGER: 'Please use a whole number.', POSITIVE: 'This must be more than zero.', SIZE: 'The file is too big. The limit is 10 MB.', PICTURE: 'Please choose a JPG, PNG or WEBP picture.', TYPE: 'This kind of file is not accepted.', ALL_ZERO: 'At least one value must be more than zero.', SCALE: 'Use at most two decimals.', WINDOW: 'Please choose a shorter time.', RANGE: 'This is outside the allowed range.', NOT_SUPPORTED: 'This is not supported.', WRONG_COMPANY_KIND: 'Test connections are for test companies, live connections for real ones.', TEST_ONLY: 'This one is only for tests.', NOT_CERTIFIED: 'This betting site has not been certified yet.', NOT_AVAILABLE: 'This is not available.', TOO_DEEP: 'There are too many levels.', NOT_ALLOWED: 'This is not allowed.', PRIVATE: 'This address cannot be reached from the internet.',
 };
 export const fieldWord = (code: string | undefined): string | undefined => (code ? FIELD[code] ?? 'Please check this.' : undefined);
+
+const PARTS: Record<string, string> = {
+  customized_deposits: 'deposits with another amount', customized: 'deposits with another amount', funding_requests: 'top-up and cash-out', agent_payment_accounts: 'payment accounts', integrations: 'betting site connection', ledger: 'balance entries',
+  support_lookup: 'find anything', post: 'pay out', view: 'see', run_now: 'publish now', export: 'download', reparent: 'move under another agent', risk_freeze: 'freeze for a check', release_risk_freeze: 'end the freeze', pnf: 'payment not found',
+  resolve_on_behalf_confirm: 'confirm for an agent', resolve_on_behalf_pnf: 'close as not found for an agent', create_pending_reversal: 'write a debt', view_sensitive: 'see private numbers', deduct_balance: 'take from the balance', topup_balance: 'add to the balance',
+  resolve_frozen_paid: 'decide a frozen one: paid', resolve_frozen_unpaid_cancel: 'decide a frozen one: cancel', resolve_frozen_unpaid_redirect: 'decide a frozen one: other agent', resolve_post_payout_exception: 'decide a payment without held balance',
+  closing: 'daily closing', float_control: 'balance control', presence: 'who is online', routing: 'giving out work', users: 'staff', manage_overrides: 'change rights of one person', activate_deactivate: 'switch on and off', duplicate_refs: 'same bank number twice', payout_refs: 'payout numbers',
+};
+/** A right in words: "fraud.rules.edit" → "Fraud: rules, edit". */
+export const right = (key: string): string => {
+  const [first, ...rest] = key.split('.').map((x) => PARTS[x] ?? x.replace(/^view_/, 'see ').replace(/_/g, ' '));
+  return first.charAt(0).toUpperCase() + first.slice(1) + ': ' + rest.join(', ');
+};

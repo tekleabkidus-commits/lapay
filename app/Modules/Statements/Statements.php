@@ -35,9 +35,9 @@ final class Statements
         $rows = $this->rows($credential, $from, $to, $direction, $after, $limit + 1);
         $more = count($rows) > $limit;
         $rows = array_slice($rows, 0, $limit);
-        $last = end($rows);
+        $last = $rows[count($rows) - 1] ?? null;
 
-        return ['data' => array_map(ProviderView::finalized(...), $rows), 'meta' => ['next_cursor' => $more ? base64_encode($this->seal($credential, $last->finalized_at, $last->reference).'|'.$last->finalized_at.'|'.$last->reference) : null, 'has_more' => $more]];
+        return ['data' => array_map(ProviderView::finalized(...), $rows), 'meta' => ['next_cursor' => $more && $last !== null ? base64_encode($this->seal($credential, $last->finalized_at, $last->reference).'|'.$last->finalized_at.'|'.$last->reference) : null, 'has_more' => $more]];
     }
 
     /** @return array<string, mixed> */

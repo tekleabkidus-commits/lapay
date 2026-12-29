@@ -22,6 +22,7 @@ final class ProviderView
             'DEPOSIT' => ['deposit_requests', "x.requested_amount, x.confirmed_amount, x.provider_reversal_status, NULL AS cancel_origin, 'ROUTED' AS source"],
             'MANUAL' => ['manual_deposits', "x.amount AS requested_amount, CASE WHEN x.status = 'CONFIRMED' THEN x.amount END AS confirmed_amount, NULL AS provider_reversal_status, NULL AS cancel_origin, 'MANUAL' AS source"],
             'WITHDRAWAL' => ['withdrawal_requests', 'x.amount AS requested_amount, NULL AS confirmed_amount, NULL AS provider_reversal_status, x.cancel_origin, NULL AS source'],
+            default => throw new \LogicException('Unknown kind.'),
         };
         $q = DB::table("$table as x")->where('x.tenant_id', Ctx::tenant())->join('tenant_payment_methods as m', 'm.id', '=', 'x.payment_method_id')->join('payment_methods_catalog as c', 'c.id', '=', 'm.catalog_id')
             ->selectRaw("'$kind' AS kind, x.id, x.reference, x.status, x.version, x.currency, x.created_at, x.updated_at, x.finalized_at, x.integration_id, c.code AS method_code, $extra");
@@ -62,7 +63,11 @@ final class ProviderView
         return self::status($x) + ['finalized_at' => Ref::iso($x->finalized_at), 'resource_version' => (int) $x->version] + ($x->intent === null ? [] : ['provider_intent_reference' => $x->intent]);
     }
 
-    /** All credentials that replaced each other count as one customer key. @return list<int> */
+    /**
+     * All credentials that replaced each other count as one customer key.
+     *
+     * @return list<int>
+     */
     public static function family(object $credential): array
     {
         return array_map(static fn (object $r): int => (int) $r->id, DB::select('WITH RECURSIVE up AS (SELECT id, rotated_from_id FROM api_credentials WHERE id = ? UNION SELECT c.id, c.rotated_from_id FROM api_credentials c JOIN up ON c.id = up.rotated_from_id),

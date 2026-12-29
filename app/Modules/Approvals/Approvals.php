@@ -17,12 +17,12 @@ use Illuminate\Support\Facades\DB;
 /** Two different people for one action. The second person approves exactly what the first one wrote, and it runs in that same commit. */
 final class Approvals
 {
-    /** @var array<string, \Closure(array<string, mixed>, Approval): void> */
+    /** @var array<string, \Closure(array<string, mixed>, Approval): mixed> */
     private array $executors = [];
 
     public function __construct(private Access $access) {}
 
-    /** @param \Closure(array<string, mixed>, Approval): void $run must call $approval->consume() after locking its own rows */
+    /** @param \Closure(array<string, mixed>, Approval): mixed $run must call $approval->consume() after locking its own rows */
     public function register(string $actionType, \Closure $run): void
     {
         $this->executors[$actionType] = $run;

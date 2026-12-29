@@ -1,58 +1,70 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Lala Pay
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Payments for betting companies through agents. A player pays an agent with Telebirr, CBE, M-Pesa or a bank; the agent
+confirms; the player gets the balance on the betting site. Withdrawals go the other way.
 
-## About Laravel
+| Part | Address | For |
+|---|---|---|
+| Website | `/` | Everybody |
+| Payment window | `/checkout/{company}#ticket` | Players, inside the betting site |
+| Agent app (can be put on a phone) | `/agents/{company}/` | Agents |
+| Office | `/office/{company}/` | The betting company |
+| Administration | `/admin/` | Lala Pay |
+| Developer pages and test tools | `/developers` | Programmers of betting sites |
+| API | `/v1/…` ([openapi.yaml](public/openapi.yaml)) | Servers of betting sites |
+| Demo | `/demo` | Testing; only when switched on |
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+**Guides**
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- [Put it on Laravel Cloud](docs/DEPLOY-LARAVEL-CLOUD.md)
+- [Test it with demo betting companies](docs/TEST-GUIDE.md)
+- [What is missing before real money](docs/BEFORE-REAL-MONEY.md)
+- [Decisions](docs/DECISIONS.md)
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## How it is built
 
-## Learning Laravel
+One Laravel 13 application (PHP 8.3+), PostgreSQL, Redis with Horizon, Reverb for live updates, React 19 for the screens.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```
+app/Kernel      money, companies kept apart, transactions, events, errors, secrets
+app/Modules     one folder for each subject: Deposits, Withdrawals, FloatLedger, Routing, Fraud, …
+app/Http        one folder for each group of users
+database/schema the tables, as SQL, with their own tests
+resources/app   the screens, one folder for each app, "shared" for common parts
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Rules that protect the money:
 
-## Contributing
+- Balances are never edited. They are the sum of lines, and the everyday database login cannot change or delete a line.
+- The betting site is called only after our own data is saved, always with the same reference. An answer that got lost is
+  asked for; it is never guessed and never sent twice.
+- Every 15 minutes, every hour and every night all balances are counted again and compared.
+- Amounts are text and exact numbers, never floating point.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## On a developer's computer
 
-## Code of Conduct
+Needs PHP 8.3 with `pdo_pgsql`, `redis`, `gd` and `gmp`; Node 22; PostgreSQL 16 or 17; Redis.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```bash
+composer install && npm ci && npm run build
+cp .env.example .env && php artisan key:generate     # then fill in the DB_ lines, LALAPAY_DEMO and LALAPAY_DEMO_KEY
+php artisan lalapay:provision-db-roles
+php artisan migrate --force --database=pgsql_owner
+php artisan lalapay:install && php artisan lalapay:demo
 
-## Security Vulnerabilities
+PHP_CLI_SERVER_WORKERS=8 php artisan serve --no-reload     # each in its own window
+php artisan horizon
+php artisan schedule:work
+php artisan reverb:start
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Checks
 
-## License
+```bash
+composer check                    # style and types
+composer test:prepare && composer test
+npm run types
+node tests/browser/money.mjs      # the system must run with demo companies; also office.mjs and pages.mjs
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+GitHub runs all of them after every push, also the tests of the database rules and of races between payments.

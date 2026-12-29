@@ -6,7 +6,6 @@ namespace App\Http\Site;
 
 use App\Kernel\Http\SecurityHeaders;
 use App\Kernel\Tenancy\Ctx;
-use App\Kernel\Tenancy\T;
 use App\Modules\Files\Files;
 use App\Modules\Tenancy\Branding;
 use Illuminate\Http\JsonResponse;
@@ -73,7 +72,7 @@ final class Apps
     }
 
     /** Logos and icons. Any other file answers "not found" here, whoever asks. */
-    public function picture(string $ref): Response
+    public function picture(string $ref): \Symfony\Component\HttpFoundation\Response
     {
         $f = DB::table('files')->where(['public_ref' => $ref, 'class' => 'BRANDING', 'status' => 'AVAILABLE'])->first() ?? abort(404);
         $used = DB::table('tenant_branding')->where('tenant_id', $f->tenant_id)->where(static function ($q) use ($ref): void {
@@ -82,7 +81,7 @@ final class Apps
             }
         })->exists();
         $used || abort(404);
-        $r = Ctx::as((int) $f->tenant_id, static fn (): Response => Files::stream($f), Ctx::actor());
+        $r = Ctx::as((int) $f->tenant_id, static fn (): \Symfony\Component\HttpFoundation\Response => Files::stream($f), Ctx::actor());
         $r->headers->set('Cache-Control', 'public, max-age=86400');
 
         return $r;

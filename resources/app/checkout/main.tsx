@@ -119,6 +119,7 @@ function Start({ s, got }: { s: Json; got: (t: Json) => void }) {
   const low = s.amount.min?.amount ?? m?.min?.amount;
   const high = s.amount.max?.amount ?? m?.max?.amount;
   if (s.status !== 'ACTIVE') return <Result kind="bad" title="This page has ended">Go back to the betting site and start again.</Result>;
+  if (s.methods.length === 0 && s.direction === 'DEPOSIT') return <Result kind="bad" title="No agent is available">Please come back after 5 minutes.<Done reason="error" /></Result>;
   if (s.methods.length === 0) return <Result kind="bad" title="Not possible right now">No payment method is open at the moment. Please come back later.<Done reason="error" /></Result>;
   if (check && m && amount) return (
     <div className="space-y-4">

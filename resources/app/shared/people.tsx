@@ -3,7 +3,7 @@ import type { Json } from './api';
 import { useAsk } from './ask';
 import { Show, useAction, useGet } from './query';
 import { Badge, Button, Card, Check, Dialog, ErrorNote, Field, Note, Page, Table, Tabs, Time, fieldError, useToast } from './ui';
-import { word } from './words';
+import { right, word } from './words';
 
 /** Staff, their roles and their rights. Used by companies and by Lala Pay itself. */
 export function PeopleRoles({ fixedRoles }: { fixedRoles?: boolean }) {
@@ -61,7 +61,7 @@ function Role({ role, rights, close }: { role: Json; rights: Json[]; close: () =
     <Dialog open onClose={close} title={role.id ? role.name : 'New role'} wide>
       <form className="space-y-5" onSubmit={async (e) => { e.preventDefault(); if (await act.run('POST', '/roles' + (role.id ? '/' + role.id : ''), { name, permissions: [...on], active })) { toast('Saved.'); close(); } }}>
         {look ? <Note>A ready-made role cannot be changed. Make your own role if you need other rights.</Note> : <Field label="Name" error={fieldError(act.error, 'name')}><input className="field" value={name} onChange={(e) => setName(e.target.value)} required /></Field>}
-        {groups.map((g) => { const list = rights.filter((r) => r.group === g && (!look || on.has(r.key))); return list.length > 0 && <fieldset key={g}><legend className="font-semibold">{word(g.toUpperCase())}</legend><div className="sm:grid grid-cols-2 gap-x-6">{list.map((r) => <Check key={r.key} checked={on.has(r.key)} disabled={look || !r.available} onChange={(x) => { const n = new Set(on); x ? n.add(r.key) : n.delete(r.key); setOn(n); }} label={<span className="text-sm break-all">{r.key}{r.dangerous && <span className="text-warn"> (asks for code)</span>}</span>} help={r.available ? undefined : 'Lala Pay has not opened this right'} />)}</div></fieldset>; })}
+        {groups.map((g) => { const list = rights.filter((r) => r.group === g && (!look || on.has(r.key))); return list.length > 0 && <fieldset key={g}><legend className="font-semibold">{word(g.toUpperCase())}</legend><div className="sm:grid grid-cols-2 gap-x-6">{list.map((r) => <Check key={r.key} checked={on.has(r.key)} disabled={look || !r.available} onChange={(x) => { const n = new Set(on); x ? n.add(r.key) : n.delete(r.key); setOn(n); }} label={<span className="text-sm">{right(r.key)}{r.dangerous && <span className="text-warn"> (asks for code)</span>}</span>} help={r.available ? undefined : 'Lala Pay has not opened this right'} />)}</div></fieldset>; })}
         {!look && role.id > 0 && <Check label="Role is active" checked={active} onChange={setActive} />}
         <ErrorNote error={act.error} />{!look && <Button type="submit" wide busy={act.busy}>Save role</Button>}
       </form>

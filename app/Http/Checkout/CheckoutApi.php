@@ -31,7 +31,9 @@ final class CheckoutApi
         $cur = trim($s->currency);
         $policy = T::json($s->amount_policy);
         $codes = T::json($s->allowed_methods);
-        $methods = Methods::query()->orderBy('m.sort_order')->get()->filter(static fn (object $m): bool => Methods::usable($m, $s->direction) && ($codes === [] || in_array($m->code, $codes, true)))->map(static function (object $m) use ($s, $cur): array {
+        // A deposit needs an agent with an account at that bank, so a bank without one is not offered.
+        $served = $s->direction === 'DEPOSIT' ? T::q('agent_payment_accounts')->where('status', 'ACTIVE')->whereIn('agent_id', T::q('agents')->where('status', 'ACTIVE')->select('id'))->distinct()->pluck('payment_method_id')->map(intval(...))->all() : null;
+        $methods = Methods::query()->orderBy('m.sort_order')->get()->filter(static fn (object $m): bool => Methods::usable($m, $s->direction) && ($served === null || in_array((int) $m->id, $served, true)) && ($codes === [] || in_array($m->code, $codes, true)))->map(static function (object $m) use ($s, $cur): array {
             [$min, $max] = Limits::bounds($s->direction, $m, $cur);
 
             return ['code' => $m->code, 'name' => Methods::name($m), 'min' => $min?->wire(), 'max' => $max?->wire(), 'help' => $m->instructions];

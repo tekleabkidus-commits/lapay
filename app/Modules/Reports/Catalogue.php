@@ -44,7 +44,7 @@ final class Catalogue
                     LEFT JOIN tenant_users u ON u.id = l.actor_id AND l.actor_type = 'TENANT_USER' WHERE l.tenant_id = :t AND l.created_at >= :a AND l.created_at < :b AND l.entry_type IN ('ADJUSTMENT_CREDIT','ADJUSTMENT_DEBIT','REVERSAL') ORDER BY l.id DESC", ],
             'commission' => ['title' => 'Commission paid', 'amounts' => 'Commission added to agent balances.', 'time' => 'When the entry was written',
                 'sql' => "SELECT l.created_at AS at, a.display_name AS agent, l.amount, l.operation_reference AS reference, l.reason $ledger AND l.entry_type = 'COMMISSION_CREDIT' ORDER BY l.id DESC"],
-            'funding' => ['title' => 'Top-up and cash-out requests', 'amounts' => 'Requested amounts. Only EXECUTED requests changed a balance.', 'time' => 'When the agent asked',
+            'funding' => ['title' => 'Top-up and cash-out requests', 'amounts' => 'Requested amounts. Only finished requests changed a balance.', 'time' => 'When the agent asked',
                 'sql' => 'SELECT r.created_at AS asked_at, r.reference, r.kind, r.status, a.display_name AS agent, r.amount, r.agent_bank_ref AS bank_reference, v.display_name AS reviewer, u.display_name AS decided_by, r.executed_at FROM float_funding_requests r JOIN agents a ON a.id = r.agent_id
                     LEFT JOIN tenant_users v ON v.id = r.reviewer_id LEFT JOIN tenant_users u ON u.id = r.decided_by WHERE r.tenant_id = :t AND r.created_at >= :a AND r.created_at < :b ORDER BY r.id DESC', ],
             'closing' => ['title' => 'Daily closing per agent', 'amounts' => 'Opening + movements = closing, from the balance entries.', 'time' => 'When the entries were written',

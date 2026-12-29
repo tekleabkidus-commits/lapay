@@ -6,8 +6,10 @@ namespace App\Modules\Notify;
 
 use App\Kernel\Tenancy\Ctx;
 use App\Kernel\Tenancy\T;
+use GuzzleHttp\Client;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
 use Minishlink\WebPush\Subscription;
 use Minishlink\WebPush\WebPush;
 
@@ -34,7 +36,7 @@ final class SendPush implements ShouldQueue
             if ($s === null) {
                 return;
             }
-            $push = new WebPush(['VAPID' => ['subject' => $k['subject'], 'publicKey' => $k['public'], 'privateKey' => $k['private']]], [], 10);
+            $push = new WebPush(['VAPID' => ['subject' => $k['subject'], 'publicKey' => $k['public'], 'privateKey' => $k['private']]], [], app(Client::class, ['config' => ['timeout' => 10, 'allow_redirects' => false]]), logger: Log::getLogger());
             $report = $push->sendOneNotification(Subscription::create(['endpoint' => $s->endpoint, 'keys' => ['p256dh' => $s->p256dh, 'auth' => $s->auth_token]]),
                 (string) json_encode(['title' => $this->message['title'], 'body' => $this->message['body'], 'link' => $this->message['link'], 'tag' => $this->eventId]), ['TTL' => 600, 'urgency' => 'high']);
             if ($report->isSubscriptionExpired()) {

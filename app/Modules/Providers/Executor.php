@@ -157,6 +157,7 @@ final class Executor
         };
     }
 
+    /** @return array{player_id: string, amount: string, currency: string} */
     public static function amountRequest(object $playerRef, Money $amount): array
     {
         return ['player_id' => $playerRef->provider_player_id, 'amount' => $amount->amount, 'currency' => $amount->currency];

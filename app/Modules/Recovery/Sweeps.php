@@ -10,7 +10,6 @@ use App\Kernel\Financial\Tx;
 use App\Kernel\Tenancy\Actor;
 use App\Kernel\Tenancy\Ctx;
 use App\Kernel\Tenancy\T;
-use App\Modules\Approvals\Approvals;
 use App\Modules\Deposits\Deposits;
 use App\Modules\Emergency\Emergency;
 use App\Modules\Providers\Executor;
@@ -20,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 /** Every minute: everything that must happen because time passed or a process died. Each row is handled on its own. */
 final class Sweeps
 {
-    public function __construct(private Executor $executor, private Deposits $deposits, private Withdrawals $withdrawals, private Approvals $approvals) {}
+    public function __construct(private Executor $executor, private Deposits $deposits, private Withdrawals $withdrawals) {}
 
     /** @return array<string, int> */
     public function minute(): array

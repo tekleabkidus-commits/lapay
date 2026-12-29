@@ -7,7 +7,7 @@ await run(async ({ signIn, player, shot }) => {
   const p = await player('habesha', 'Yonas Alemu');
   const start = await p.balance();
   let f = await p.pay('640', 'DEPOSIT');
-  await f.getByText('Zemen Bank', { exact: true }).click(); // no agent has an account there
+  await f.getByText('Commercial Bank of Ethiopia', { exact: true }).click(); // its agents are not at work
   await f.getByRole('button', { name: 'Continue' }).click();
   await f.getByText('Please come back after 5 minutes.').waitFor();
   same('no agent: the player is told to come back', true, true);

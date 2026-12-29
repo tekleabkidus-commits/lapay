@@ -5,27 +5,14 @@ declare(strict_types=1);
 use App\Kernel\Tenancy\T;
 use App\Modules\Deposits\Deposits;
 use App\Modules\Tenancy\Settings;
-use Illuminate\Support\Str;
 use Tests\Http;
 use Tests\World;
-
-function etb(string $a): array
-{
-    return ['amount' => $a, 'currency' => 'ETB'];
-}
-
-/** Opens a session as the betting site does and returns the player's secret. */
-function playerToken(World $w, string $direction = 'DEPOSIT', string $amount = '1000.00'): string
-{
-    return Http::provider($w, 'POST', '/v1/checkout-sessions', ['direction' => $direction, 'player' => ['provider_player_id' => $w->playerId, 'display_name' => 'Abebe Kebede'], 'amount_policy' => ['type' => 'FIXED', 'amount' => etb($amount)]], (string) Str::uuid())
-        ->assertStatus(201)->json('session.token');
-}
 
 it('takes a deposit from the player window to the agent and back', function (): void {
     $w = World::make();
     $agent = $w->agent();
     $t = playerToken($w);
-    Http::player($w, $t, 'GET', '/session')->assertOk()->assertJsonPath('data.transaction', null)->assertJsonPath('data.amount.amount.amount', '1000.00')->assertJsonCount(15, 'data.methods');
+    Http::player($w, $t, 'GET', '/session')->assertOk()->assertJsonPath('data.transaction', null)->assertJsonPath('data.amount.amount.amount', '1000.00')->assertJsonCount(1, 'data.methods');
     $d = Http::player($w, $t, 'POST', '/deposits', ['method' => 'TELEBIRR'])->assertStatus(201)->assertJsonPath('data.status', 'AWAITING_PAYMENT')->json('data');
     expect($d['pay_to']['number'])->toStartWith('0911');
     // Reloading shows the same request, never a second one.

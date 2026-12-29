@@ -1,0 +1,151 @@
+# Put Lala Pay on Laravel Cloud
+
+This makes a **demo system**: real servers, no real money.
+**Never put a password or a key in a chat, an email or a screenshot.** Type it only into Laravel Cloud and keep a copy
+in a password manager.
+
+> Tested here: the program, its database rules and all screens, on a local copy. **Not tested yet: Laravel Cloud itself**,
+> the email service, the virus scanner and the file storage, because there are no accounts yet.
+> `php artisan lalapay:doctor` (step 5) is the first real test of each.
+
+## 1. What you need
+
+| What | Why | Choose |
+|---|---|---|
+| **Laravel Cloud** | Runs everything | **Growth** plan, region **Frankfurt** |
+| **Resend** | Emails: invitations, new passwords | Not needed for the first demo |
+| **attachmentAV** | Looks for viruses in receipt pictures | Not needed for the demo. Needed before real players |
+| **A domain** | Your own address | Later. Until then you use the free `….laravel.cloud` address |
+
+Cost: about **$115 to $180 a month** for Laravel Cloud with the sizes below. This is taken from the price list we used for
+Na Support, not measured. Later about €49 for attachmentAV; Resend starts free. Set an alert:
+**Organization > Settings > Billing > Spending limit** (alerts only; the other choice switches the system off).
+
+## 2. Make the resources
+
+New application from the GitHub repository `lapay`, region **Frankfurt**. Choose the branch that holds the code.
+
+| Resource | Exactly |
+|---|---|
+| **Runtime** | PHP **8.4**, Node **22** |
+| **App cluster** | Flex 2 GiB · 1 replica · scale to zero **off** · scheduler **off** |
+| **Worker cluster** | Pro 1 vCPU 4 GiB · **exactly 1 replica** · scheduler **on** · one custom background process: `php artisan horizon` |
+| **Database** | Laravel Serverless Postgres **17** · 0.25 to 1 unit · scale to zero **off** · history **7 days** |
+| **Cache** | Laravel Valkey 250 MB · rule **noeviction** · attached |
+| **WebSockets** | 100 connections, attached |
+| **Bucket** | **private** · disk name **`media`** |
+
+Do not make a "managed queue"; Horizon does that. Never run the scheduler on two clusters.
+
+**Build commands**
+
+```
+composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
+npm ci
+npm run build
+php artisan optimize
+```
+
+**Deploy commands**
+
+```
+php artisan lalapay:provision-db-roles
+php artisan migrate --force --database=pgsql_owner
+php artisan lalapay:install
+php artisan lalapay:demo
+```
+
+**Health check:** `/up`
+
+## 3. Settings
+
+Laravel Cloud fills in `APP_KEY`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_…`,
+`REVERB_…` and the storage settings. Do not type those.
+
+**Save a copy of `APP_KEY` today.** Without it a restored database cannot read the saved keys and account numbers.
+
+```
+APP_NAME="Lala Pay"
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://YOUR-ADDRESS.laravel.cloud
+
+LOG_CHANNEL=stack
+LOG_STACK=laravel-cloud-socket
+LOG_LEVEL=info
+
+DB_SSLMODE=require
+DB_APP_USERNAME=lapay_app
+
+CACHE_STORE=redis
+QUEUE_CONNECTION=redis
+SESSION_DRIVER=array
+BROADCAST_CONNECTION=reverb
+
+MEDIA_DISK=media
+MEDIA_SCANNER=basic
+
+MAIL_MAILER=log
+ALERT_EMAIL=you@yourcompany.com
+
+LALAPAY_DEMO=true
+```
+
+`SESSION_DRIVER=array` is right: Lala Pay keeps its own sign-ins in the database.
+
+Two secrets (**Organization > Settings > Secrets**, then link them to the environment). Make them in your password manager:
+
+| Name | What |
+|---|---|
+| `DB_APP_PASSWORD` | 40 random letters and digits |
+| `LALAPAY_DEMO_KEY` | at least 12 characters. It opens the page with the demo sign-ins |
+
+**Never add `-pooler` to `DB_HOST`.**
+
+## 4. Deploy
+
+Press **Deploy** and open the log. At the end you should see `Habesha Bet is ready.`, `Addis Play is ready.`,
+`Test Sport is ready.` and the address of the demo page.
+
+## 5. Check
+
+**Commands > Open console:**
+
+```
+php artisan lalapay:doctor
+```
+
+Each line starts with `OK`, `WARNING` or `PROBLEM` and says what to do. In a demo these warnings are normal: demo is on, no virus
+engine, no phone notifications. **Email is shown as a PROBLEM until you do step 6**; the demo sign-ins work without it.
+
+Now open `https://YOUR-ADDRESS/demo` and follow the [test guide](TEST-GUIDE.md).
+
+## 6. Email (when you want invitations and password resets to work)
+
+In Resend: verify your domain, make a key that may only send. Then:
+
+```
+MAIL_MAILER=smtp
+MAIL_SCHEME=smtps
+MAIL_HOST=smtp.resend.com
+MAIL_PORT=465
+MAIL_USERNAME=resend
+MAIL_FROM_ADDRESS=no-reply@yourcompany.com
+MAIL_FROM_NAME="Lala Pay"
+```
+
+and the secret `MAIL_PASSWORD`. Deploy, then `php artisan lalapay:doctor --mail-to=you@yourcompany.com`.
+
+## 7. Later
+
+| What | How |
+|---|---|
+| Your own domain | Add it in Laravel Cloud, change `APP_URL`, deploy. Then tell each betting site the new addresses |
+| Notifications on agents' phones | One time `php artisan lalapay:push-keys`; save both keys and `VAPID_SUBJECT=https://your-address` |
+| Virus scanner | `MEDIA_SCANNER=hosted` and the secret `MEDIA_SCANNER_KEY` |
+| A new version | Press **Deploy** |
+| Start again with fresh demo data | Make a new empty database, attach it, deploy |
+
+**The real system is a second environment** with its own database, its own keys, `LALAPAY_DEMO=false`, and without
+`php artisan lalapay:demo`. Never turn a demo system into the real one. Make the first two administrators with
+`php artisan lalapay:make-admin --name="…" --email=…`. Read [Before real money](BEFORE-REAL-MONEY.md) first.

@@ -53,7 +53,7 @@ function Choose() {
   const [, go] = useLocation();
   const submit = (e: FormEvent) => { e.preventDefault(); const s = slug.trim().toLowerCase(); if (s) { localStorage.setItem('lp-dev', s); go('/c/' + encodeURIComponent(s)); } };
   return (
-    <Frame side={<Side title="Guides" items={guideLinks} />}><div className="max-w-md"><Card title="Your company"><form onSubmit={submit} className="space-y-4"><Field label="Name in the address" help={'The last part of your office link, for example "my-company"'}><input className="field" autoCapitalize="none" autoCorrect="off" value={slug} onChange={(e) => setSlug(e.target.value)} required /></Field><Button type="submit" wide>Continue</Button></form></Card></div></Frame>
+    <Frame side={<Side title="Guides" items={guideLinks} />}><div className="max-w-md"><Page title="Your company"><Card><form onSubmit={submit} className="space-y-4"><Field label="Name in the address" help={'The last part of your office link, for example "my-company"'}><input className="field" autoCapitalize="none" autoCorrect="off" value={slug} onChange={(e) => setSlug(e.target.value)} required /></Field><Button type="submit" wide>Continue</Button></form></Card></Page></div></Frame>
   );
 }
 

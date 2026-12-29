@@ -256,6 +256,6 @@ final class SaasPlatform
             ->when($in['platform'] === '1', static fn ($q) => $q->where('e.actor_type', 'SAAS_USER'))->when($in['company'] !== null, static fn ($q) => $q->where('t.public_ref', $in['company']))
             ->when($in['q'] !== null, static fn ($q) => $q->where(static fn ($x) => $x->whereRaw('e.action ILIKE ?', ['%'.addcslashes($in['q'], '%_\\').'%'])->orWhere('e.correlation_id', $in['q'])));
 
-        return response()->json(Page::of($q, $request, static fn (object $e): array => OfficeInsight::auditWire($e, $e->who ?? $e->actor_type) + ['company' => $e->company], 'e.id'));
+        return response()->json(Page::of($q, $request, static fn (object $e): array => OfficeInsight::auditWire($e, $e->who ?? ['TENANT_USER' => 'Company staff', 'AGENT' => 'Agent', 'SAAS_USER' => 'Lala Pay', 'PLAYER' => 'Player', 'PROVIDER' => 'Betting site'][$e->actor_type] ?? 'System') + ['company' => $e->company], 'e.id'));
     }
 }

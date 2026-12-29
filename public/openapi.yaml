@@ -1,0 +1,282 @@
+openapi: 3.1.0
+info:
+  title: Lala Pay API for betting sites
+  version: 1.0.0
+  license: { name: For customers of Lala Pay, identifier: LicenseRef-Proprietary }
+  description: |
+    Open a payment window for a player, read payments, and compare every day.
+
+    Every request is signed. Send three headers:
+
+    - `X-LalaPay-Key-Id`: the number of your key
+    - `X-LalaPay-Timestamp`: Unix seconds, at most 300 seconds away from now
+    - `X-LalaPay-Signature`: hex(HMAC-SHA256(secret, METHOD + "\n" + PATH_WITH_QUERY + "\n" + TIMESTAMP + "\n" + hex(SHA256(BODY))))
+
+    Money is always text with two decimals. New fields can be added at any time; ignore fields you do not know.
+servers:
+  - url: /
+    description: The address of the API is shown in your office under "Betting site connection".
+security: [{ KeyId: [], Timestamp: [], Signature: [] }]
+tags: [{ name: Sessions }, { name: Payments }, { name: Service }, { name: Messages }]
+paths:
+  /v1/checkout-sessions:
+    post:
+      tags: [Sessions]
+      operationId: createCheckoutSession
+      summary: Open a payment window for a player
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 200 }, description: The same key with the same data gives the same answer. }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/NewSession' } } }
+      responses:
+        '201':
+          description: The window is ready
+          content: { application/json: { schema: { type: object, required: [session], properties: { session: { $ref: '#/components/schemas/Session' } } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/checkout-sessions/{ref}:
+    get:
+      tags: [Sessions]
+      operationId: getCheckoutSession
+      summary: Read a session and its payment
+      parameters: [{ $ref: '#/components/parameters/SessionRef' }]
+      responses:
+        '200': { description: The session, content: { application/json: { schema: { $ref: '#/components/schemas/SessionState' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/checkout-sessions/{ref}/revoke:
+    post:
+      tags: [Sessions]
+      operationId: revokeCheckoutSession
+      summary: End an open session
+      description: Safe to repeat. A payment that has started goes on.
+      parameters: [{ $ref: '#/components/parameters/SessionRef' }]
+      responses:
+        '200': { description: The session, content: { application/json: { schema: { $ref: '#/components/schemas/SessionState' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/transactions:
+    get:
+      tags: [Payments]
+      operationId: listFinalTransactions
+      summary: Payments that ended in a time window
+      parameters:
+        - { name: finalized_from, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: finalized_to, in: query, schema: { type: string, format: date-time }, description: "At most 31 days after finalized_from. Without it, until now." }
+        - { name: direction, in: query, schema: { $ref: '#/components/schemas/Direction' } }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200':
+          description: One page
+          content: { application/json: { schema: { type: object, required: [data, meta], properties: { data: { type: array, items: { $ref: '#/components/schemas/FinalTransaction' } }, meta: { $ref: '#/components/schemas/Page' } } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/transactions/{ref}:
+    get:
+      tags: [Payments]
+      operationId: getTransaction
+      summary: Read one payment
+      parameters:
+        - { name: ref, in: path, required: true, schema: { type: string, pattern: '^(DP|WD|MD)-' } }
+      responses:
+        '200': { description: The payment, content: { application/json: { schema: { $ref: '#/components/schemas/Transaction' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/statements/{day}:
+    get:
+      tags: [Payments]
+      operationId: getDailyStatement
+      summary: Everything that ended on one day
+      description: The day is in the time zone of the company. When `closed` is true, the result never changes again.
+      parameters:
+        - { name: day, in: path, required: true, schema: { type: string, format: date } }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200': { description: The statement, content: { application/json: { schema: { $ref: '#/components/schemas/Statement' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/health:
+    get:
+      tags: [Service]
+      operationId: getHealth
+      summary: Is your connection working?
+      responses:
+        '200':
+          description: The state
+          content: { application/json: { schema: { type: object, required: [integration_status, callback_lag_class], properties: { integration_status: { enum: [OK, DEGRADED, PAUSED] }, callback_lag_class: { enum: [NORMAL, ELEVATED, HIGH] } } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+  /v1/callbacks/{integration}:
+    post:
+      tags: [Messages]
+      operationId: sendCallback
+      summary: Tell Lala Pay what your wallet did
+      description: |
+        Signed with the callback secret, not with your key:
+        `X-Signature = hex(HMAC-SHA256(callback secret, X-Timestamp + "." + raw body))`.
+      security: []
+      parameters:
+        - { name: integration, in: path, required: true, schema: { type: string, pattern: '^IN-' } }
+        - { name: X-Timestamp, in: header, required: true, schema: { type: string } }
+        - { name: X-Signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Callback' } } }
+      responses:
+        '200':
+          description: We have it. A repeated message is answered DUPLICATE and does nothing.
+          content: { application/json: { schema: { type: object, required: [received, result], properties: { received: { const: true }, result: { enum: [ACCEPTED, DUPLICATE] } } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+webhooks:
+  paymentChanged:
+    post:
+      operationId: receiveWebhook
+      summary: We tell your server that a payment changed
+      description: |
+        `X-Signature = hex(HMAC-SHA256(webhook secret, X-Timestamp + "." + raw body))`.
+        An event can come twice (remember `event_id`) or late (ignore a smaller `resource_version`).
+      security: []
+      parameters:
+        - { name: X-Timestamp, in: header, required: true, schema: { type: string } }
+        - { name: X-Signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { $ref: '#/components/schemas/Webhook' } } }
+      responses:
+        '200': { description: Any 2xx within 10 seconds means that you have it. }
+        '4XX': { description: We try again later. }
+components:
+  securitySchemes:
+    KeyId: { type: apiKey, in: header, name: X-LalaPay-Key-Id }
+    Timestamp: { type: apiKey, in: header, name: X-LalaPay-Timestamp }
+    Signature: { type: apiKey, in: header, name: X-LalaPay-Signature }
+  parameters:
+    SessionRef: { name: ref, in: path, required: true, schema: { type: string }, description: The token_ref of the session. }
+    Cursor: { name: cursor, in: query, schema: { type: string }, description: next_cursor of the page before. }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+  responses:
+    Problem: { description: It did not work, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  schemas:
+    Direction: { enum: [DEPOSIT, WITHDRAWAL] }
+    Money:
+      type: object
+      required: [amount, currency]
+      properties: { amount: { type: string, pattern: '^\d+\.\d{2}$', examples: ['500.00'] }, currency: { type: string, examples: [ETB] } }
+    AmountPolicy:
+      oneOf:
+        - { type: object, title: Fixed amount, required: [type, amount], properties: { type: { const: FIXED }, amount: { $ref: '#/components/schemas/Money' } } }
+        - { type: object, title: The player types it, required: [type, min, max], properties: { type: { const: RANGE }, min: { $ref: '#/components/schemas/Money' }, max: { $ref: '#/components/schemas/Money' } } }
+    NewSession:
+      type: object
+      required: [direction, player, amount_policy]
+      properties:
+        direction: { $ref: '#/components/schemas/Direction' }
+        player:
+          type: object
+          required: [provider_player_id]
+          properties: { provider_player_id: { type: string, maxLength: 100 }, display_name: { type: string, maxLength: 100 } }
+        amount_policy: { $ref: '#/components/schemas/AmountPolicy' }
+        methods: { type: array, maxItems: 50, items: { type: string }, description: "Only these banks and wallets. Without it, all." }
+        locale: { type: string, maxLength: 10 }
+        provider_intent_reference: { type: string, maxLength: 200, description: Your order number. It belongs to one session for ever. }
+        return_context: { type: object, description: Comes back in every webhook. At most 4096 bytes. }
+    Session:
+      type: object
+      required: [token, token_ref, embed_url, expires_at, direction, amount_policy, methods]
+      properties:
+        token: { type: [string, 'null'] }
+        token_ref: { type: string }
+        embed_url: { type: [string, 'null'], format: uri, description: Show it in an iframe without changing it. Null when the session of this order has already ended. }
+        expires_at: { type: string, format: date-time }
+        direction: { $ref: '#/components/schemas/Direction' }
+        amount_policy: { $ref: '#/components/schemas/AmountPolicy' }
+        methods: { type: array, items: { type: string } }
+    SessionState:
+      type: object
+      required: [token_ref, status, expires_at]
+      properties:
+        token_ref: { type: string }
+        status: { type: string, examples: [ACTIVE, EXPIRED, REVOKED] }
+        expires_at: { type: string, format: date-time }
+        transaction: { $ref: '#/components/schemas/Transaction' }
+    Transaction:
+      type: object
+      required: [public_ref, direction, status, requested_amount, method, created_at, updated_at, return_context]
+      properties:
+        public_ref: { type: string }
+        direction: { $ref: '#/components/schemas/Direction' }
+        status: { enum: [CREATED, AWAITING_PAYMENT, PAYMENT_SUBMITTED, PROCESSING, CONFIRMED, PAYMENT_NOT_FOUND, EXPIRED, FAILED, CANCELLED] }
+        requested_amount: { $ref: '#/components/schemas/Money' }
+        confirmed_amount: { $ref: '#/components/schemas/Money', description: Deposits only. What really arrived; use this amount. }
+        method: { type: string }
+        source: { enum: [ROUTED, MANUAL], description: Deposits only }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        return_context: { type: object }
+        cancel_origin: { type: string, description: Cancelled withdrawals only }
+        cancellable: { type: boolean, description: Withdrawals only }
+        provider_finality: { type: string, description: 'Withdrawals only. FINALIZED means that your wallet took the held balance.' }
+    FinalTransaction:
+      allOf:
+        - { $ref: '#/components/schemas/Transaction' }
+        - { type: object, required: [finalized_at, resource_version], properties: { finalized_at: { type: string, format: date-time }, resource_version: { type: integer }, provider_intent_reference: { type: string } } }
+    Page: { type: object, required: [next_cursor, has_more], properties: { next_cursor: { type: [string, 'null'] }, has_more: { type: boolean } } }
+    Statement:
+      type: object
+      required: [day, timezone, window, currency, row_count, totals, rows, digest, generated_at, closed, meta]
+      properties:
+        day: { type: string, format: date }
+        timezone: { type: string }
+        window: { type: object, required: [from, to], properties: { from: { type: string, format: date-time }, to: { type: string, format: date-time } } }
+        currency: { type: string }
+        row_count: { type: integer }
+        totals:
+          type: object
+          required: [deposits, withdrawals]
+          properties:
+            deposits: { type: object, required: [count, confirmed_amount, manual], properties: { count: { type: integer }, confirmed_amount: { type: string }, manual: { type: object, properties: { count: { type: integer }, confirmed_amount: { type: string } } } } }
+            withdrawals: { type: object, required: [count, confirmed_amount, cancelled_count, failed_count, not_finalized], properties: { count: { type: integer }, confirmed_amount: { type: string }, cancelled_count: { type: integer }, failed_count: { type: integer }, not_finalized: { type: object, properties: { count: { type: integer }, amount: { type: string } } } } }
+        rows: { type: array, items: { $ref: '#/components/schemas/FinalTransaction' } }
+        digest: { type: string, pattern: '^sha256:' }
+        generated_at: { type: string, format: date-time }
+        closed: { type: boolean }
+        meta: { $ref: '#/components/schemas/Page' }
+    Callback:
+      type: object
+      required: [provider_event_ref, event_type, data]
+      properties:
+        provider_event_ref: { type: string, maxLength: 200, description: Your own number of this message. }
+        event_type: { enum: [player_credit.completed, player_credit.failed, player_credit.reversed, withdrawal_hold.completed, withdrawal_hold.failed, withdrawal_hold.revoked, withdrawal.confirmed, withdrawal.released] }
+        data:
+          type: object
+          required: [amount]
+          properties: { our_reference: { type: string }, provider_reference: { type: string }, amount: { type: string }, currency: { type: string }, reason_code: { type: string } }
+    Webhook:
+      type: object
+      required: [event_id, event_type, occurred_at, resource_type, resource_ref, resource_version, payload]
+      properties:
+        event_id: { type: string }
+        event_type: { enum: [deposit.awaiting_payment, deposit.payment_submitted, deposit.confirmed, deposit.payment_not_found, deposit.expired, deposit.failed, deposit.provider_reversal_reported, withdrawal.processing, withdrawal.confirmed, withdrawal.cancelled, withdrawal.failed, withdrawal.exception_resolved] }
+        occurred_at: { type: string, format: date-time }
+        resource_type: { enum: [DEPOSIT, WITHDRAWAL] }
+        resource_ref: { type: string }
+        resource_version: { type: integer }
+        payload: { $ref: '#/components/schemas/Transaction' }
+    Problem:
+      type: object
+      required: [code, message, correlation_id, retryable]
+      properties:
+        code: { type: string, examples: [VALIDATION_FAILED] }
+        message: { type: string }
+        detail: { type: [string, 'null'] }
+        correlation_id: { type: string, description: Send it to us when you ask for help. }
+        retryable: { type: boolean }
+        fields: { type: object, additionalProperties: { type: string } }

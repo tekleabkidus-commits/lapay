@@ -21,7 +21,9 @@ export async function open() {
     page.on('console', (m) => { if (m.type() === 'error' && !/status of (4\d\d)/.test(m.text())) problems.push(`${name}: ${m.text()}`); });
     page.on('response', (r) => { if (r.status() >= 500) problems.push(`${name}: ${r.status()} ${r.url()}`); });
   };
-  const code = async (slug, who) => {
+  let turn = Promise.resolve(); // one page reads the codes, one question at a time
+  const code = (slug, who) => (turn = turn.catch(() => {}).then(() => read(slug, who)));
+  const read = async (slug, who) => {
     await door.goto(base + '/demo');
     const box = slug === 'admin' ? door.locator('section', { has: door.locator('a[href="/admin/"]') }) : door.locator('section', { has: door.locator(`a[href="/office/${slug}/"]`) });
     return (await box.locator('tr', { has: door.getByText(who, { exact: true }) }).locator('td').nth(2).innerText()).trim();

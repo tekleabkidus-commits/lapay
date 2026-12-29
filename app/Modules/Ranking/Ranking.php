@@ -158,12 +158,13 @@ final class Ranking
     {
         $names = T::q('agents')->pluck('display_name', 'id');
         $refs = T::q('agents')->pluck('public_ref', 'id');
-        $out = array_map(static fn (object $r): array => ['agent_id' => (int) $r->agent_id, 'ref' => $refs[$r->agent_id], 'name' => $names[$r->agent_id], 'rank' => (int) ($r->effective_rank ?? $r->rank), 'score' => (float) ($r->effective_score ?? $r->score),
-            'calculated_rank' => (int) $r->rank, 'calculated_score' => (float) $r->score, 'change' => $r->delta === null ? null : (int) $r->delta, 'period' => $r->period_key, 'at' => Ref::iso($r->calculated_at),
-            'corrected' => $r->override_id === null ? null : ['id' => (int) $r->override_id, 'reason' => $r->override_reason, 'version' => (int) $r->override_version]], array_values($this->latest($domain)));
-        usort($out, static fn (array $a, array $b): int => [$a['rank'], $a['name']] <=> [$b['rank'], $b['name']]);
+        $rows = array_values($this->latest($domain));
+        $place = static fn (object $r): array => [(int) ($r->effective_rank ?? $r->rank), (string) $names[$r->agent_id]];
+        usort($rows, static fn (object $a, object $b): int => $place($a) <=> $place($b));
 
-        return $out;
+        return array_map(static fn (object $r): array => ['agent_id' => (int) $r->agent_id, 'ref' => $refs[$r->agent_id], 'name' => $names[$r->agent_id], 'rank' => (int) ($r->effective_rank ?? $r->rank), 'score' => (float) ($r->effective_score ?? $r->score),
+            'calculated_rank' => (int) $r->rank, 'calculated_score' => (float) $r->score, 'change' => $r->delta === null ? null : (int) $r->delta, 'period' => $r->period_key, 'at' => Ref::iso($r->calculated_at),
+            'corrected' => $r->override_id === null ? null : ['id' => (int) $r->override_id, 'reason' => $r->override_reason, 'version' => (int) $r->override_version]], $rows);
     }
 
     /** Until the next run this agent counts with the given score. */

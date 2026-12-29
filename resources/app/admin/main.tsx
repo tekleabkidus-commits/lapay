@@ -13,7 +13,7 @@ import { ApiProvider, Show, useAction, useGet, useList } from '../shared/query';
 import { Shell, type NavGroup } from '../shared/shell';
 import { long } from '../shared/time';
 import { Badge, Button, Card, Check, Copy, Dialog, ErrorNote, Facts, Note, Page, Table, Tabs, Time, Toasts } from '../shared/ui';
-import { word } from '../shared/words';
+import { right, word } from '../shared/words';
 import { Approvals } from '../office/agents';
 import { Me, useCan } from '../office/can';
 import { AuditList } from '../office/insight';
@@ -208,7 +208,7 @@ function Rights() {
   const ask = useAsk();
   return (
     <Page title="Rights of companies" sub="A right that is closed here cannot be given to anybody in any company.">
-      <Show q={q}>{(r) => <>{[...new Set(r.map((x) => x.group))].map((g) => <Card key={g} title={word(g.toUpperCase())}><div className="sm:grid grid-cols-2 xl:grid-cols-3 gap-x-6">{r.filter((x) => x.group === g).map((x) => <Check key={x.key} label={<span className="text-sm break-all">{x.key}</span>} checked={x.open} disabled={!can('saas.grant_boundaries.manage')} onChange={(open) => ask({ title: open ? 'Open this right' : 'Close this right', text: <code>{x.key}</code>, body: () => ({ key: x.key, open }), reason: true, danger: !open, button: open ? 'Open' : 'Close', path: '/rights' })} />)}</div></Card>)}</>}</Show>
+      <Show q={q}>{(r) => <>{[...new Set(r.map((x) => x.group))].map((g) => <Card key={g} title={word(g.toUpperCase())}><div className="sm:grid grid-cols-2 xl:grid-cols-3 gap-x-6">{r.filter((x) => x.group === g).map((x) => <Check key={x.key} label={<span className="text-sm">{right(x.key)}</span>} checked={x.open} disabled={!can('saas.grant_boundaries.manage')} onChange={(open) => ask({ title: open ? 'Open this right' : 'Close this right', text: <code>{x.key}</code>, body: () => ({ key: x.key, open }), reason: true, danger: !open, button: open ? 'Open' : 'Close', path: '/rights' })} />)}</div></Card>)}</>}</Show>
     </Page>
   );
 }
