@@ -15,7 +15,7 @@ env:
 jobs:
   speed:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:17
@@ -50,3 +50,17 @@ jobs:
           php artisan lalapay:install
       - run: tests/speed/run.sh "${{ job.services.postgres.id }}" "${{ job.services.redis.id }}"
       - run: cat speed.md >> "$GITHUB_STEP_SUMMARY"
+      - name: The lighter code on the same machine, after the old one
+        run: |
+          mv speed.md old.md
+          sudo pkill nginx; sudo pkill php-fpm; sleep 2
+          docker exec "${{ job.services.redis.id }}" redis-cli flushall
+          git fetch -q --depth 1 origin claude/lighter && git worktree add -q ../lighter FETCH_HEAD && cd ../lighter && git log --oneline -1
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader > /dev/null 2>&1
+          npm ci > /dev/null 2>&1 && npm run build > /dev/null 2>&1
+          cp .env.example .env && sed -i 's/^APP_ENV=.*/APP_ENV=staging/; s/^APP_DEBUG=.*/APP_DEBUG=false/; s/^BROADCAST_CONNECTION=.*/BROADCAST_CONNECTION=null/' .env && php artisan key:generate --force
+          psql -qh 127.0.0.1 -U postgres -c 'DROP DATABASE lapay WITH (FORCE)' -c 'CREATE DATABASE lapay'
+          php artisan lalapay:provision-db-roles
+          php artisan migrate --force --database=pgsql_owner > /dev/null
+          php artisan lalapay:install
+          QUICK=1 tests/speed/run.sh "${{ job.services.postgres.id }}" "${{ job.services.redis.id }}"
