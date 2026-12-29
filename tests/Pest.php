@@ -7,7 +7,7 @@ use Tests\Http;
 use Tests\TestCase;
 use Tests\World;
 
-pest()->extend(TestCase::class)->in('Feature', 'Unit');
+pest()->extend(TestCase::class)->in('Feature');
 
 function etb(string $a): array
 {
