@@ -131,7 +131,7 @@ function End({ face, title, children }: { face: keyof typeof FACE | 'ring'; titl
   return (
     <div className="mid">
       {face === 'ring' ? <div className="ring" /> : <svg className="face" width="78" height="78" viewBox="0 0 78 78" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="39" cy="39" r="39" fill={FACE[face][0]} stroke="none" /><path d={FACE[face][1]} /></svg>}
-      <h1 role="status">{title}</h1>{children}
+      <div role="status"><h1>{title}</h1></div>{children}
     </div>
   );
 }
