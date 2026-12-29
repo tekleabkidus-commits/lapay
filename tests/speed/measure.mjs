@@ -120,7 +120,7 @@ await Promise.all(w.shops.map(async (s, i) => {
   }
 }));
 wrong.push(`${looks} looks while 96 payments changed, ${quickly} of them quick, no old answer.`);
-must(!process.env.QUICK || quickly > 0, 'no quick answer at all');
+must(!process.env.QUICK || quickly > 0, 'no quick answer at all of ' + looks);
 
 let turn = 0;
 await measure('player asks: how is my payment?', () => ask('GET', '/checkout/v1/transaction', player(w.players[turn++ % w.players.length])));

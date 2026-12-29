@@ -46,7 +46,10 @@ final class QuickStatus
         }
         try {
             $answer = self::answer($m[1], $server, require $configFile);
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            // The application answers instead. The reason goes to the server's log, never the request.
+            error_log('Quick status: '.$e::class.' '.$e->getMessage());
+
             return false;
         }
         if ($answer === null) {
