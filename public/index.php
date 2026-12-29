@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Checkout\QuickStatus;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 
@@ -14,7 +15,7 @@ if (file_exists($maintenance = __DIR__.'/../storage/framework/maintenance.php'))
 require __DIR__.'/../vendor/autoload.php';
 
 // A waiting player who asks again gets the last answer without starting everything, if nothing has changed.
-if (App\Http\Checkout\QuickStatus::handle($_SERVER, __DIR__.'/../bootstrap/cache/config.php')) {
+if (QuickStatus::handle($_SERVER, __DIR__.'/../bootstrap/cache/config.php')) {
     return;
 }
 

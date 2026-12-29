@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Checkout;
 
-use App\Kernel\Http\Meter;
 use App\Kernel\Http\SecurityHeaders;
 use App\Modules\Checkout\StatusMemory;
 use Illuminate\Encryption\Encrypter;
