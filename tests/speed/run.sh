@@ -15,4 +15,4 @@ psql -qh 127.0.0.1 -U postgres -d lapay -c 'VACUUM ANALYZE'
 
 source tests/speed/serve.sh
 php artisan about --only=environment || true
-node tests/speed/measure.mjs world.json || { sudo tail -50 "$run"/*.log storage/logs/*.log; exit 1; }
+node tests/speed/measure.mjs world.json || { for f in "$run"/*.log storage/logs/*.log; do echo "== $f"; sudo tail -n 40 "$f" | cut -c1-600; done; exit 1; }

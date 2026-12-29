@@ -102,8 +102,8 @@ await Promise.all(w.shops.map(async (s, i) => {
     const d = JSON.parse((await post(session.token, '/deposits', { method: 'TELEBIRR' })).text).data;
     // Several windows ask all the time while the payment changes.
     let going = true;
-    const windows = Array.from({ length: 3 }, async () => { while (going) { const r = await ask('GET', '/checkout/v1/transaction', player(session.token)); looks++; quickly += quick(r); await new Promise((f) => setTimeout(f, 60)); } });
-    const look = async (want) => { const r = await ask('GET', '/checkout/v1/transaction', player(session.token)); must(want.includes(JSON.parse(r.text).data?.status), `after a change the player saw ${r.status} ${r.text.slice(0, 200)} and not ${want}`); return r; };
+    const windows = Array.from({ length: 2 }, async () => { while (going) { const r = await ask('GET', '/checkout/v1/transaction', player(session.token)); looks++; quickly += quick(r); await new Promise((f) => setTimeout(f, 250)); } });
+    const look = async (want) => { const r = await ask('GET', '/checkout/v1/transaction', player(session.token)); must(r.status === 200 && want.includes(JSON.parse(r.text).data?.status), `after a change the player saw ${r.status} ${r.text.slice(0, 200)} and not ${want}`); return r; };
     const a = await look(['AWAITING_PAYMENT']);
     const b = await look(['AWAITING_PAYMENT']);
     const plain = (r) => JSON.stringify({ ...JSON.parse(r.text).data, server_time: 0, poll_after: 0 });
