@@ -60,7 +60,7 @@ it('tells the site about a deposit, and the site adds the balance one time', fun
     $agent = $w->agent();
     $t = order($w, 'A-1')['token'];
     Http::player($w, $t, 'GET', '/session')->assertOk()->assertJsonPath('data.player_id', $w->playerId)->assertJsonPath('data.order_number', 'A-1')->assertJsonPath('data.site_keeps_balance', true)
-        ->assertJsonPath('data.return_url', 'https://bet.example/cashier?order=A-1')->assertJsonPath('data.direct_open', true)->assertJsonPath('data.proof', ['code' => true, 'picture' => 'NO']);
+        ->assertJsonPath('data.return_url', 'https://bet.example/cashier?order=A-1')->assertJsonPath('data.direct_open', true)->assertJsonPath('data.proof', ['code' => true, 'picture' => 'MAY']);
     $ref = Http::player($w, $t, 'POST', '/deposits', ['method' => 'TELEBIRR'])->assertStatus(201)->json('data.reference');
     Http::player($w, $t, 'POST', '/deposits/payment', ['reference' => 'BANK-0001'])->assertOk();
     expect(told($w, 'A-1'))->toBeNull();
@@ -331,7 +331,7 @@ it('shows the result messages in the office and sends one again', function (): v
     Http::staff($w, 'ADM', 'POST', "$on/$id/again")->assertOk()->assertJsonPath('data.state', 'TRYING');
     Http::staff($w, 'ADM', 'POST', "$on/$id/again")->assertOk()->assertJsonPath('data.state', 'ACCEPTED');
     Http::staff($w, 'ADM', 'POST', "$on/$id/again")->assertStatus(409);
-    Http::staff($w, 'ADM', 'GET', '/support/search?q=M-1')->assertOk()->assertJsonPath('data.deposits.0.reference', $ref);
+    Http::staff($w, 'OWN', 'GET', '/support/search?q=M-1')->assertOk()->assertJsonPath('data.deposits.0.reference', $ref);
 });
 
 it('plays every story of the standard connection', function (string $flow, string $ends, ?string $result): void {

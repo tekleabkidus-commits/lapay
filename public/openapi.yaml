@@ -308,7 +308,7 @@ components:
       properties:
         token: { type: [string, 'null'] }
         token_ref: { type: string }
-        embed_url: { type: [string, 'null'], format: uri, description: Send the player there, without changing it. Null when the session of this order has already ended. }
+        embed_url: { type: [string, 'null'], format: uri, description: 'Send the player there, without changing it. Null when the session of this order has already ended.' }
         expires_at: { type: string, format: date-time }
         direction: { $ref: '#/components/schemas/Direction' }
         amount_policy: { $ref: '#/components/schemas/AmountPolicy' }
@@ -382,7 +382,7 @@ components:
             properties:
               code: { type: string, examples: [TELEBIRR] }
               name: { type: string }
-              available: { type: boolean, description: For deposits, false when no agent has an account there. }
+              available: { type: boolean, description: 'For deposits, false when no agent has an account there.' }
               min: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/Money' }] }
               max: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/Money' }] }
               account_number_pattern: { type: [string, 'null'], description: A regular expression for the number of the account. }

@@ -185,7 +185,7 @@ function Banks({ list, value, onChange }: { list: Json[]; value: Json | null; on
   return (
     <fieldset><legend className="lb">Bank</legend>
       <div className="banks">
-        {show.map((m) => <label key={m.code} className="bank"><input type="radio" name="bank" className="sr-only" checked={value?.code === m.code} onChange={() => onChange(m)} required /><Mark m={m} />{m.name}</label>)}
+        {show.map((m) => <label key={m.code} className="bank"><input type="radio" name="bank" className="sr-only" checked={value?.code === m.code} onChange={() => onChange(m)} required /><Mark m={m} /><span>{m.name}</span></label>)}
         {!all && <button type="button" className="bank" onClick={() => setAll(true)}><span className="mk more" aria-hidden>+{list.length - 5}</span>All banks</button>}
       </div>
     </fieldset>

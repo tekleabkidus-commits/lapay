@@ -153,7 +153,7 @@ final class DemoSite
 
         return response()->view('demo.bet', ['title' => Settings::tenant()->name, 'brand' => Branding::wire(), 'slug' => $slug, 'player' => $player, 'players' => DemoWorld::PLAYERS, 'wallet' => $wallet, 'currency' => trim(Settings::currency()), 'rows' => array_slice($rows, 0, 8), 'window' => $window, 'problem' => $problem,
             'result' => $this->result($integration, $player, (string) $request->query('order')), 'standard' => Integrations::tellsResults(app(Integrations::class)->get($integration)), 'methods' => Methods::query()->orderBy('m.sort_order')->get()->filter(static fn (object $m): bool => Methods::usable($m, 'WITHDRAWAL'))->mapWithKeys(static fn (object $m): array => [$m->code => Methods::name($m)])->all(), 'old' => array_filter($request->only(['amount', 'method', 'number', 'holder']), is_string(...)),
-             'open' => OpenDemo::on()], $problem === null ? 200 : 422)
+            'open' => OpenDemo::on()], $problem === null ? 200 : 422)
             ->header('Content-Security-Policy', SecurityHeaders::policy("'none'", $pay, $pay))->header('Cache-Control', 'no-store, private');
     }
 

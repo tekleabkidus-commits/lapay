@@ -1,5 +1,6 @@
 // Small helpers for the browser tests. They use the demo companies, so the server must run with LALAPAY_DEMO=true.
 import { createRequire } from 'node:module';
+import AxeBuilder from '@axe-core/playwright';
 const { chromium } = createRequire(import.meta.url)('playwright');
 export const base = process.env.BASE ?? 'http://localhost:8000';
 const key = process.env.LALAPAY_DEMO_KEY ?? 'local-demo-key-123';
@@ -66,7 +67,31 @@ export async function open() {
     return page;
   };
   const shot = async (page, name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
-  return { browser, signIn, player, problems, shot, watch };
+  /** One screen on a small phone, a phone and a computer: nothing wider than the screen, no cut words, readable for everybody. */
+  const fits = async (page, name) => {
+    const before = page.viewportSize();
+    for (const [w, h] of [[340, 640], [390, 844], [1280, 850]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(150);
+      const bad = await page.evaluate(() => {
+        const out = [];
+        if (document.documentElement.scrollWidth - innerWidth > 1) out.push(`${document.documentElement.scrollWidth - innerWidth}px wider than the screen`);
+        for (const e of document.querySelectorAll('main button, main a, main label, main strong, main h1, main p, header b')) {
+          const r = e.getBoundingClientRect();
+          if (r.width && !e.closest('.sr-only') && (r.right > innerWidth + 1 || r.left < -1 || e.scrollWidth - e.clientWidth > 2 && getComputedStyle(e).display !== 'inline')) out.push('cut: ' + e.textContent.trim().slice(0, 40));
+        }
+        for (const e of document.querySelectorAll('main button, header button')) if (e.getBoundingClientRect().height < 40) out.push('small button: ' + e.textContent.trim().slice(0, 40));
+        if (/\bundefined\b|\bNaN\b|\[object/.test(document.body.innerText)) out.push('shows a raw value');
+        return out;
+      });
+      const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+      bad.push(...axe.violations.map((v) => `${v.id} ${v.nodes[0].target} ${v.nodes[0].failureSummary?.split('\n')[1] ?? ''}`));
+      problems.push(...bad.map((x) => `${name} at ${w}: ${x}`));
+      await shot(page, `${name}-${w}`);
+    }
+    await page.setViewportSize(before);
+  };
+  return { browser, signIn, player, problems, shot, fits, watch };
 }
 export const same = (name, got, want) => { if (got !== want) throw new Error(`${name}: got ${got}, expected ${want}`); console.log('ok  ' + name); };
 export async function run(f) {
