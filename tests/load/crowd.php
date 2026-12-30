@@ -40,7 +40,7 @@ if (($argv[1] ?? '') === 'look') {
     echo implode("\n", array_slice(explode("\n", (string) Cache::get(SAID)), -(int) ($argv[2] ?? 60))), "\n";
     foreach ([
         'deposits' => 'SELECT status, count(*) AS n FROM deposit_requests GROUP BY 1',
-        'paid twice or not at all' => "SELECT count(*) AS n FROM deposit_requests d WHERE (d.status = 'CONFIRMED') <> (1 = (SELECT count(*) FROM agent_float_ledger_entries l WHERE l.transaction_reference = d.reference))",
+        'paid twice or not at all' => "SELECT count(*) AS n FROM (SELECT d.status, count(l.id) AS times FROM deposit_requests d LEFT JOIN agent_float_ledger_entries l ON l.tenant_id = d.tenant_id AND l.transaction_reference = d.reference GROUP BY d.id) x WHERE (x.status = 'CONFIRMED') <> (x.times = 1)",
         'events left' => "SELECT count(*) AS n FROM outbox_messages WHERE status <> 'PUBLISHED'",
         'database' => "SELECT pg_size_pretty(pg_database_size(current_database())) AS size, (SELECT count(*) FROM pg_stat_activity) AS connections, current_setting('max_connections') AS allowed",
     ] as $what => $sql) {

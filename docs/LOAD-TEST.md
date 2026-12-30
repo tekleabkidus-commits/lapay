@@ -27,9 +27,7 @@ Players come as in real life, whether the servers keep up or not: about 880 a mi
 
 ## How
 
-1. Tell Laravel support the day, the hour and the size. Their terms forbid an "unreasonable or disproportionately large load";
-   they do not name load tests. Ask them also to look that their protection against attacks does not stop it.
-2. Make a **new environment** from the branch, with its own new database, cache and WebSockets, in the sizes that should be tested.
+1. Make a **new environment** from the branch, with its own new database, cache and WebSockets, in the sizes that should be tested.
    Settings as in the [deploy guide](DEPLOY-LARAVEL-CLOUD.md), and:
    ```
    LALAPAY_DEMO=true
@@ -37,15 +35,26 @@ Players come as in real life, whether the servers keep up or not: about 880 a mi
    DB_PERSISTENT=true
    RATE_CHECKOUT_ADDRESS=1000000
    ```
-   The last line is only for the test: all pretend players come from a few addresses. Switch off "rate limiting" in its Edge network.
-3. **Commands:** `php artisan lalapay:load-world --agents=250`. Save the answer as `world.json`. It opens this copy, so treat it like
-   a password.
-4. From another machine, near Frankfurt if possible:
+   The last line is only for the test: all pretend players come from one or two addresses. Leave "rate limiting" in its Edge network off.
+2. Add one more worker cluster for the crowd, Pro 2 vCPU, without the scheduler, with this background process. It must not be the
+   machine that is tested. Put `cp "$(command -v node)" storage/node` at the end of the build commands, so that it has Node.
    ```
-   BASE=https://THE-COPY.laravel.cloud LOAD_TEST_HOST=THE-COPY.laravel.cloud node tests/load/players.mjs world.json
+   php tests/load/crowd.php wait
    ```
-   It stops itself when more than 1 in 5 requests fails. The answer is in `load.md`.
-5. Run `php artisan lalapay:doctor` on the copy, and look at the numbers of servers, database and cache in Laravel Cloud.
+3. **Commands** of the environment, first a small one and then the real one. The crowd makes its own company with 250 agents:
+   ```
+   php tests/load/crowd.php start TARGET=3000 RAMP=60 HOLD=90 SPIKE=1 SPIKE_SECONDS=10
+   php tests/load/crowd.php start TARGET=31500 EACH=33 SPIKE=1.43
+   ```
+4. Look as often as you like: speed, errors, payments that were paid twice or not at all, and **jobs that wait**:
+   ```
+   php tests/load/crowd.php look
+   ```
+   At the end it prints the table of all answers. It stops itself when more than 1 in 5 requests fails.
+5. Run `php artisan lalapay:doctor` on the copy, and look at the numbers of servers and cache in Laravel Cloud.
 6. **Delete the environment, its database, cache and WebSockets.** They cost money as long as they exist.
+
+Laravel's terms forbid an "unreasonable or disproportionately large load" but do not name load tests, and Laravel tells customers to
+make their own tests. A test of this size with a copy that you pay for needed no notice on 30 December 2026.
 
 Cost: the servers for about 3 hours, **about $3**. A forgotten copy costs about $12 for every day.
