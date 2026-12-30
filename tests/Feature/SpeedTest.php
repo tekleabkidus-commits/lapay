@@ -4,8 +4,15 @@ declare(strict_types=1);
 
 use App\Http\Checkout\QuickStatus;
 use App\Kernel\Events\Event;
+use App\Kernel\Events\EventHandler;
 use App\Kernel\Events\EventMap;
+use App\Kernel\Events\HandleEvent;
+use App\Kernel\Events\HandleEvents;
+use App\Kernel\Events\HandlesMany;
+use App\Kernel\Events\Outbox;
+use App\Kernel\Events\RelayOutbox;
 use App\Kernel\Money\Money;
+use App\Kernel\Tenancy\Ctx;
 use App\Kernel\Tenancy\T;
 use App\Modules\Checkout\StatusMemory;
 use App\Modules\Deposits\Deposits;
@@ -218,4 +225,73 @@ it('tells an agent every change, and an office at once and then in one go', func
     Queue::assertPushed(TellOffice::class, 1);
     (new TellOffice($w->tenant))->handle();
     expect(end($sent))->toBe('private-tenant.'.$w->tenant);
+});
+
+it('carries the events of a busy minute together', function (): void {
+    $w = World::make();
+    $agent = $w->agent();
+    $w->enter();
+    Cache::flush();
+    DB::table('outbox_messages')->update(['status' => 'PUBLISHED']);
+    Queue::fake();
+    $write = static function (int $n) use ($agent): void {
+        DB::transaction(static fn () => Outbox::emit('agent.float_changed', 'AGENT', $agent, ['agent_id' => $agent], $n));
+        Outbox::nudge();
+    };
+    $write(1);
+    $write(2);
+    $write(3);
+    Queue::assertPushed(RelayOutbox::class, 1); // It has not looked yet, so it will find all three.
+    app(RelayOutbox::class)->handle(app(EventMap::class));
+    Queue::assertPushed(HandleEvents::class, 1);
+    Queue::assertPushed(HandleEvents::class, static fn (HandleEvents $j): bool => count($j->outboxIds) === 3 && $j->tenantId === $w->tenant);
+    expect(DB::table('outbox_messages')->where('status', '<>', 'PUBLISHED')->count())->toBe(0);
+    $write(4);
+    Queue::assertPushed(RelayOutbox::class, 2); // The first one has looked already, so a new one is needed.
+});
+
+it('lets one broken handler repeat its own event only', function (): void {
+    $w = World::make();
+    $agent = $w->agent();
+    $w->enter();
+    $seen = new ArrayObject;
+    app()->bind('test.breaks', static fn (): EventHandler => new class($seen) implements EventHandler
+    {
+        /** @param ArrayObject<int, string> $seen */
+        public function __construct(private ArrayObject $seen) {}
+
+        public function handle(Event $event): void
+        {
+            if ($event->version === 2) {
+                throw new RuntimeException('broken on purpose');
+            }
+            $this->seen->append('one '.$event->version);
+        }
+    });
+    app()->bind('test.together', static fn (): EventHandler => new class($seen) implements HandlesMany
+    {
+        /** @param ArrayObject<int, string> $seen */
+        public function __construct(private ArrayObject $seen) {}
+
+        public function handle(Event $event): void {}
+
+        public function handleMany(array $events): void
+        {
+            $this->seen->append('together '.count($events).' '.Ctx::tenant());
+        }
+    });
+    $map = new EventMap;
+    $map->on('agent.float_changed', 'test.breaks');
+    $map->on('agent.float_changed', 'test.together');
+    Queue::fake();
+    DB::transaction(static function () use ($agent): void {
+        foreach ([1, 2, 3] as $n) {
+            Outbox::emit('agent.float_changed', 'AGENT', $agent, [], $n);
+        }
+    });
+    $ids = DB::table('outbox_messages')->where('resource_id', $agent)->where('event_type', 'agent.float_changed')->orderByDesc('id')->limit(3)->pluck('id')->map(intval(...))->all();
+    (new HandleEvents($ids, $w->tenant, 'fanout'))->handle($map);
+    expect($seen->getArrayCopy())->toBe(['one 1', 'one 3', 'together 3 '.$w->tenant]);
+    Queue::assertPushed(HandleEvent::class, 1);
+    Queue::assertPushed(HandleEvent::class, static fn (HandleEvent $j): bool => $j->handler === 'test.breaks' && $j->outboxId === $ids[1]);
 });

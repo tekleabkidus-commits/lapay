@@ -33,10 +33,7 @@ final class HandleEvent implements ShouldQueue
         if ($row === null) {
             return;
         }
-        /** @var array<string, mixed> $payload */
-        $payload = json_decode($row->payload, true, 64, JSON_THROW_ON_ERROR);
-        $event = new Event($row->event_id, $row->event_type, $row->resource_type, (int) $row->resource_id,
-            $row->resource_version === null ? null : (int) $row->resource_version, $payload, $row->created_at);
-        Ctx::as($this->tenantId, fn () => app($this->handler)->handle($event), null, (string) ($payload['correlation_id'] ?? Ctx::correlation()));
+        $event = Event::fromRow($row);
+        Ctx::as($this->tenantId, fn () => app($this->handler)->handle($event), null, $event->correlation());
     }
 }

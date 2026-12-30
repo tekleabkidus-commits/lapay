@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Realtime;
 
 use App\Kernel\Events\Event;
-use App\Kernel\Events\EventHandler;
+use App\Kernel\Events\HandlesMany;
 use App\Kernel\Tenancy\Actor;
 use App\Kernel\Tenancy\Ctx;
 use App\Modules\Notify\Subject;
@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Cache;
 
 /** Tells open screens "something changed, read it again". No amounts and no personal data travel this way. */
-final class Realtime implements EventHandler
+final class Realtime implements HandlesMany
 {
     private const OFFICE_SECONDS = 3;
 
@@ -22,15 +22,27 @@ final class Realtime implements EventHandler
 
     public function handle(Event $event): void
     {
+        $this->handleMany([$event]);
+    }
+
+    /** One message for each screen is enough, however much happened: it only says "read it again". */
+    public function handleMany(array $events): void
+    {
+        $event = $events[array_key_last($events)];
+        $data = count($events) > 1 ? ['type' => 'several'] : ['id' => $event->id, 'type' => $event->type, 'ref' => $event->payload['reference'] ?? null, 'version' => $event->version];
         if (Ctx::tenantOrNull() === null) {
-            self::send(['private-platform'], ['id' => $event->id, 'type' => $event->type]);
+            self::send(['private-platform'], count($events) > 1 ? $data : ['id' => $event->id, 'type' => $event->type]);
 
             return;
         }
-        $data = ['id' => $event->id, 'type' => $event->type, 'ref' => $event->payload['reference'] ?? null, 'version' => $event->version];
-        $agents = array_map(static fn (int $id): string => 'private-agent.'.$id, Subject::agentIds($event));
-        if ($agents !== []) {
-            self::send($agents, $data);
+        $agents = [];
+        foreach ($events as $e) {
+            $about = $e->resourceType !== 'WITHDRAWAL' && isset($e->payload['agent_id']) ? 'agent:'.$e->payload['agent_id'] : $e->resourceType.':'.$e->resourceId;
+            $agents[$about] ??= Subject::agentIds($e);
+        }
+        $channels = array_map(static fn (int $id): string => 'private-agent.'.$id, array_values(array_unique(array_merge(...array_values($agents)))));
+        if ($channels !== []) {
+            self::send($channels, $data);
         }
         self::office(Ctx::tenant(), $data);
     }

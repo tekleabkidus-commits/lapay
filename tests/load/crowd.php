@@ -13,6 +13,7 @@ use App\Modules\Demo\DemoWorld;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 
 require __DIR__.'/../../vendor/autoload.php';
 $app = require __DIR__.'/../../bootstrap/app.php';
@@ -44,6 +45,9 @@ if (($argv[1] ?? '') === 'look') {
         'database' => "SELECT pg_size_pretty(pg_database_size(current_database())) AS size, (SELECT count(*) FROM pg_stat_activity) AS connections, current_setting('max_connections') AS allowed",
     ] as $what => $sql) {
         echo $what, ': ', json_encode(DB::connection('pgsql_owner')->select($sql)), "\n";
+    }
+    foreach (['financial', 'fanout', 'notifications', 'background'] as $queue) {
+        echo "jobs waiting, $queue: ", Queue::size($queue), "\n";
     }
     exit;
 }

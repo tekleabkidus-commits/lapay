@@ -38,7 +38,7 @@ final class Webhooks implements EventHandler
     public function handle(Event $event): void
     {
         $name = self::MAP[$event->type] ?? null;
-        if ($name === null || ! Features::on('outbound_webhooks')) {
+        if ($name === null || ! Features::on('outbound_webhooks') || ! T::q('webhook_endpoints')->where('active', true)->exists()) {
             return;
         }
         $kind = str_starts_with($event->type, 'deposit.') ? 'DEPOSIT' : 'WITHDRAWAL';

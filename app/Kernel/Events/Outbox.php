@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Kernel\Events;
 
 use App\Kernel\Tenancy\Ctx;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /** Events are rows written in the same commit as the change. Nothing asynchronous starts any other way. */
@@ -37,7 +38,11 @@ final class Outbox
         }
         self::$pending = 0;
         try {
-            RelayOutbox::dispatch()->onQueue('financial');
+            // A relay that still waits in the queue will find these rows too: they are committed. So in a busy minute one relay
+            // carries the events of many. The mark ends by itself, in case that relay is lost.
+            if (Cache::add(RelayOutbox::WAITING, 1, 5)) {
+                RelayOutbox::dispatch()->onQueue('financial');
+            }
         } catch (\Throwable $e) {
             report($e);
         }
