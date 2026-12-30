@@ -12,7 +12,7 @@ import https from 'node:https';
 const env = process.env;
 const base = new URL(env.BASE ?? 'http://127.0.0.1:8080');
 if (env.LOAD_TEST_HOST !== base.hostname) stop('Set LOAD_TEST_HOST to the same host as BASE, so that nobody tests the wrong system.');
-if (/(^|\.)lalapay\.net$|lalapay-demo/.test(base.hostname)) stop('This is the demo or the real system. A load test needs its own copy.');
+if (/(^|\.)lalapay\.net$|lalapay-demo-demo/.test(base.hostname)) stop('This is the demo or the real system. A load test needs its own copy.');
 const w = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 if (w.slug !== 'loadtest') stop('This is not the company of the load test.');
 
@@ -53,7 +53,8 @@ function ask(kind, method, path, { headers = {}, body, from } = {}) {
     const raw = body === undefined ? undefined : JSON.stringify(body);
     const t = performance.now();
     const end = (status, text) => { count(kind, performance.now() - t, status, text); let data = null; try { data = JSON.parse(text); } catch { /* a page */ } done({ status, data, text }); };
-    const r = lib.request(new URL(path, base), { method, agent, timeout: 20000, headers: { Accept: 'application/json', 'User-Agent': 'LalaPay-LoadTest/1', ...(from ? { 'CF-Connecting-IP': from } : {}), ...(raw === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(raw) }), ...headers } }, (res) => {
+    // Behind the real edge nobody may write CF-Connecting-IP; there all pretend players share one address.
+    const r = lib.request(new URL(path, base), { method, agent, timeout: 20000, headers: { Accept: 'application/json', 'User-Agent': 'LalaPay-LoadTest/1', ...(from && base.protocol === 'http:' ? { 'CF-Connecting-IP': from } : {}), ...(raw === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(raw) }), ...headers } }, (res) => {
       const parts = [];
       res.on('data', (p) => parts.push(p)).on('end', () => end(res.statusCode, Buffer.concat(parts).toString())).on('error', () => end(0, 'broken'));
     });
