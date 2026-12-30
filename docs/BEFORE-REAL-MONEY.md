@@ -16,7 +16,7 @@ The program is ready to be tested. These things are **not** done, and no program
 | Restore the database one time from its history, as a test | Programmer |
 | A new, separate environment with `LALAPAY_DEMO=false` | Programmer |
 | Look at the names and number formats of the 15 payment methods. They are a start, not checked with the banks | You |
-| A [test with many people at the same time](LOAD-TEST.md) on the real kind of servers. It passed on one small test machine; on real servers it is not done yet | Programmer |
+| A [test with many people at the same time](LOAD-TEST.md) on the real kind of servers. Passed on 30 December 2026. Repeat it after big changes, and with open live connections and withdrawals | Programmer |
 
 ## Good to know
 
