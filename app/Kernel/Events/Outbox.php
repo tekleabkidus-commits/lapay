@@ -39,8 +39,8 @@ final class Outbox
         self::$pending = 0;
         try {
             // A relay that still waits in the queue will find these rows too: they are committed. So in a busy minute one relay
-            // carries the events of many. The mark ends by itself, in case that relay is lost.
-            if (Cache::add(RelayOutbox::WAITING, 1, 5)) {
+            // carries the events of many. The mark ends by itself, in case that relay is lost. Without a queue there is nobody to wait for.
+            if (config('queue.default') === 'sync' || Cache::add(RelayOutbox::WAITING, 1, 5)) {
                 RelayOutbox::dispatch()->onQueue('financial');
             }
         } catch (\Throwable $e) {

@@ -233,6 +233,7 @@ it('carries the events of a busy minute together', function (): void {
     $w->enter();
     Cache::flush();
     DB::table('outbox_messages')->update(['status' => 'PUBLISHED']);
+    config(['queue.default' => 'redis']);
     Queue::fake();
     $write = static function (int $n) use ($agent): void {
         DB::transaction(static fn () => Outbox::emit('agent.float_changed', 'AGENT', $agent, ['agent_id' => $agent], $n));
