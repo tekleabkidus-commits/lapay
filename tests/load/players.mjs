@@ -176,7 +176,8 @@ const clock = setInterval(() => {
     due += goal / each;
     while (due >= 1) { due--; came++; void player(); }
   }
-  if (t > ramp && t < ramp + hold && now > 0) each *= 1 + Math.max(-0.002, Math.min(0.002, now / goal - 1));
+  // Very slowly: a player stays for about five minutes, so today's answer to a change comes late.
+  if (t > ramp && t < ramp + hold && now > 0) each *= 1 + Math.max(-0.0004, Math.min(0.0004, (now / goal - 1) / 100));
   if (Math.floor(t) % 15 === 0) console.log(`${Math.floor(t)} s: ${Math.round(now * 60)} a minute (goal ${Math.round(goal * 60)}), ${result.open} players here, ${came} came, ${result.confirmed} deposits done, wrong ${JSON.stringify(wrong)}`);
   const all = Object.values(kinds).reduce((a, k) => [a[0] + k.n, a[1] + k.bad], [0, 0]);
   if (all[0] > 2000 && all[1] / all[0] > 0.2) { console.log('Too many errors: the test stops itself.'); report(); }
