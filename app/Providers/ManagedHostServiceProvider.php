@@ -26,7 +26,10 @@ final class ManagedHostServiceProvider extends ServiceProvider
         $this->logWhereTheOwnerSays();
 
         // A failed write must be an error, never a silent false.
-        config(['filesystems.disks.media.throw' => true]);
+        // Only with a bucket: half a disk would stop the whole installation.
+        if (config('filesystems.disks.media') !== null) {
+            config(['filesystems.disks.media.throw' => true]);
+        }
 
         // Without WebSockets there is no key, and the client refuses to be built with none while
         // the app starts. Off, and `lalapay:doctor` says what to attach.
