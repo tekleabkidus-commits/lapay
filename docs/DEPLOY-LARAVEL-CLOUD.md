@@ -159,12 +159,13 @@ and the secret `MAIL_PASSWORD`. Deploy, then `php artisan lalapay:doctor --mail-
 ## 8. The size for 30,000 requests a minute
 
 That is about 880 new payments every minute, with about 3,400 players who wait at the same moment and 250 agents at work.
-Sizes are worked out from what one request costs (see [speed](SPEED.md)). A [load test](LOAD-TEST.md) on a copy proves them.
+A [load test](LOAD-TEST.md) with these sizes passed on 30 December 2026: 31,900 a minute for 20 minutes, then up to 42,000
+(see [speed](SPEED.md)).
 
 | Resource | Start | Busy hours and 30,000 a minute |
 |---|---|---|
 | **App cluster** | Flex 2 GiB, 2 replicas | the same, automatic scaling from 2 to 6 replicas |
-| **Worker cluster** | Pro 1 vCPU 4 GiB, 1 replica, scheduler on, `php artisan horizon` | the same |
+| **Worker cluster** | Pro 1 vCPU 4 GiB, 1 replica, scheduler on, `php artisan horizon` | Pro 2 vCPU 8 GiB |
 | **Database** | 0.5 to 2 units, history 7 days | 1 to 4 units |
 | **Cache** | Valkey 1 GB, **noeviction** | the same |
 | **WebSockets** | 500 connections (agents and office) | the same; more when more than 400 agents are open at once |
@@ -189,17 +190,17 @@ Choose a spending **alert**, not the limit that switches the system off.
 ### What it costs
 
 Laravel Cloud's public prices for Europe, read on 29 December 2026, without tax and without the $200 a month of the Business plan.
-Sizes are calculated, not yet proven on Laravel Cloud.
+The size for 30,000 a minute is tested; how much of it a month needs is calculated.
 
 | A month | Quiet start | Busy hours at 30,000 a minute | 30,000 a minute, day and night |
 |---|---|---|---|
-| Web servers | 2 Flex 2 GiB, $56 | the same + up to 4 more for 4 hours a day, $71 | 3 Pro 1 vCPU, $102 |
-| Workers | 1 Pro 1 vCPU, $34 | $34 | 2, $68 |
+| Web servers | 2 Flex 2 GiB, $56 | the same + 3 or 4 more for 4 hours a day, $75 | 5 Flex 2 GiB, $140 |
+| Workers | 1 Pro 1 vCPU, $34 | 1 Pro 2 vCPU, $68 | 1 Pro 2 vCPU, $68 |
 | Database | 0.5 units on average, $39 | 1.3 units on average, $102 | 2 units, $155 |
 | Cache | 1 GB, $24 | $24 | 2.5 GB, $48 |
 | WebSockets | 500, $25 | 500 or 2,000, $25 to $100 | 2,000, $100 |
 | Storage and traffic | $5 | $10 | $100 |
-| **Together** | **about $185** | **about $270 to $340** | **about $575** |
+| **Together** | **about $185** | **about $305 to $380** | **about $610** |
 
 - **Live messages** have a daily limit: 1 million with 500 connections, 8 million with 2,000. One payment sends about 5.
 - **Old payments stay.** Each one needs about 25 KB, so every million payments add about $12 a month.

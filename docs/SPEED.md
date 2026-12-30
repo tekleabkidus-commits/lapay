@@ -15,7 +15,7 @@ directly after each other. Milliseconds of processor time, program + database. O
 | Agent: I am here | 10.5 + 10.9 | 4.1 + 1.3 |
 | Office: overview | 11.9 + 19.8 | 4.9 + 3.1 |
 | Office: list of deposits | 11.0 + 18.1 | 5.0 + 5.9 |
-| Messages and live updates behind one payment | 26.6 + 17.9 | 17.7 + 12.4 |
+| Messages and live updates behind one payment | 26.6 + 17.9 | 12.7 + 9.9 |
 
 "How is my payment?" went from 186 to about 4,000 answers a second on that machine.
 
@@ -33,6 +33,9 @@ Money rules, signatures, limits and the protection against double payments are t
 
 6. **Choosing an agent** asks the same few questions with 5 or 500 agents. Before, it asked twice for each agent, and that would have
    been the first thing to break in a busy hour. The load test found it.
+
+7. **Events of a busy minute travel together.** One job carries the live updates and webhooks of many payments. Before, every event had
+   several jobs of its own, and at 33,000 requests a minute they piled up. The test on real servers found it.
 
 ## 30,000 requests a minute
 
@@ -63,4 +66,29 @@ One free GitHub machine with 4 processors played everything at once: web server,
 | Books afterwards | agree | agree |
 
 So too many people make it slow, not wrong. A second machine, slower that day, needed 8 seconds with the same crowd: the free machines
-differ. Only a [load test](LOAD-TEST.md) on the real kind of servers shows what those can do.
+differ.
+
+## The load test on Laravel Cloud, 30 December 2026: passed
+
+A copy with the sizes of the [deploy guide](DEPLOY-LARAVEL-CLOUD.md) got 20 minutes with 31,900 requests a minute, and then more and more
+players for 5 minutes, up to about 42,000 a minute. All limits of the [load test](LOAD-TEST.md) were kept.
+
+| | Result |
+|---|---|
+| Requests, after the start-up | 924,000, of them 127 failed (0.013%) |
+| Payments | 28,512 of 28,518, each paid and reported exactly once. The other 6 players met a failed answer and went away |
+| 95 of 100 status answers | within 0.1 seconds |
+| 95 of 100 "choose a bank", the slowest request | within 0.52 seconds |
+| Players at the same moment | 3,600 to 4,000, at the end 5,100 |
+| Web servers (1 processor, 2 GiB each) | 5, about 52% busy, at the end 60% |
+| Worker (2 processors) | 30% busy, nothing piled up |
+| Database (1 to 4 units) | 1 to 1.3 questions at a time, at the end up to 2.8 |
+| Cache | 113 MB |
+| Books afterwards | agree |
+
+- **The 127 failures** came within a few seconds. All web servers became busy at the same moment, while database and cache answered as
+  always, and the servers have no record of these requests. So they most likely stopped in the network in front of the servers.
+  In the first run 39 failed in the same way. Screens ask again by themselves.
+- **The first run** used a worker with 1 processor and the version before point 7. It was full at 33,000 a minute, and 17,000 jobs
+  waited: payments were right, but live updates and webhooks came late.
+- **Not tested:** open live connections of agents, withdrawals, webhooks to an outside server, and a betting site that answers slowly.
